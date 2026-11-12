@@ -1,17 +1,26 @@
 """The `cite` run: parse every cleaned Judgment, save its Citations, resolve them, then keep a pattern
 Treatment for each Resolved Citation.
 
-For each Judgment, its Citations and their Treatments are deleted and reinserted in one transaction,
-so a rerun gives the same rows (ids aside). A Judgment that fails to parse (its cleaned file missing
-or changed since clean-text) is recorded in the report, loses its old Citations and is skipped. Each
-row is stamped with the Snapshot its cleaned text came from (`clean_snapshot_id`) and `EXTRACTOR_VERSION`.
+Worker processes parse the Judgments, in batches. One transaction deletes and reinserts the Citations
+and Treatments of each batch. So a failed run never leaves a Judgment half written. A rerun gives the
+same rows (ids aside). The number of workers does not change the rows.
+A Judgment that fails to parse (its cleaned file missing or changed since clean-text) is recorded in
+the report, loses its old Citations and is skipped. Each row is stamped with the Snapshot its cleaned
+text came from (`clean_snapshot_id`) and `EXTRACTOR_VERSION`.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections import Counter
+import multiprocessing as mp
+import os
+import time
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import psycopg
@@ -25,53 +34,101 @@ from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
 from indian_sc_judgments_mcp.treatment.patterns import by_citation
 
-_INSERT = (
-    "INSERT INTO citations (citing_path, raw, category, reporter, canon, year, supp, volume, page,"
-    " opinion, paragraph, char_start, char_end, parallel_group, case_name, cited_paragraph, cited_author,"
-    " candidates, snapshot_id, extractor_version)"
-    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
+# The Citation columns `_save` writes, in its row order. `id` and `refers_to` come first: `_save`
+# reserves the ids itself, so a Supra mention's `refers_to` is known before the rows are written.
+_COLUMNS = (
+    "id, refers_to, citing_path, raw, category, reporter, canon, year, supp, volume, page, opinion,"
+    " paragraph, char_start, char_end, parallel_group, case_name, cited_paragraph, cited_author, candidates,"
+    " snapshot_id, extractor_version"
 )
+_BATCH = 500  # Judgments read, parsed and written together, in one transaction
 
 
 @dataclass
 class CiteReport:
     counts: dict[str, int]
     errors: dict[str, str] = field(default_factory=dict)  # path -> error
+    seconds: dict[str, float] = field(default_factory=dict)  # phase -> wall time
 
 
-def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
-    """Run on every cleaned Judgment. The caller applies the migrations first."""
-    todo = conn.execute(
-        "SELECT path, case_id, title, clean_text_sha256, clean_snapshot_id FROM judgments"
-        " WHERE clean_text_sha256 IS NOT NULL ORDER BY path"
-    ).fetchall()
+@dataclass(frozen=True)
+class _Job:
+    """All a worker needs to parse one Judgment. It holds no database connection."""
+
+    clean_path: Path
+    sha256: str
+    path: str
+    case_id: str | None
+    title: str | None
+    opinions: list[tuple]  # rows of `opinions`
+    paragraphs: list[tuple]  # rows of `paragraphs`
+
+
+def cite(conn: psycopg.Connection, *, data_home: Path, workers: int | None = None) -> CiteReport:
+    """Run on every cleaned Judgment. `workers` worker processes parse the Judgments. The default is one
+    worker per core. With 1, this process parses them. The caller applies the migrations first."""
+    workers = (os.cpu_count() or 1) if workers is None else workers
+    if workers < 1:
+        raise ValueError(f"workers must be 1 or more, got {workers}")
     report = CiteReport(counts={})
+    clock = partial(_timed, report.seconds)
+    # COPY cannot set the GENERATED ALWAYS `id`, so `_save` copies into this table first.
+    # ON COMMIT DELETE ROWS empties it after each batch; `conn` must be in autocommit mode.
+    conn.execute("CREATE TEMP TABLE IF NOT EXISTS cite_rows (LIKE citations) ON COMMIT DELETE ROWS")
+    with clock("read"):
+        todo = conn.execute(
+            "SELECT path, case_id, title, clean_text_sha256, clean_snapshot_id FROM judgments"
+            " WHERE clean_text_sha256 IS NOT NULL ORDER BY path"
+        ).fetchall()
     tally: Counter[str] = Counter()
     sentences: list[list[int]] = []  # the Citation ids inside each Treatment sentence that holds one
-    for path, case_id, title, sha256, snapshot_id in todo:
-        try:
-            parsed = _parse(conn, data_home, path, case_id, title, sha256)
-        except Exception as e:  # one bad Judgment must not stop the run
-            report.errors[path] = f"{type(e).__name__}: {e}"
-            parsed = Parsed([], [])
-        else:
-            tally["judgments"] += 1
-            tally["citations"] += len(parsed.citations)
-            tally["treatment_sentences"] += len(parsed.treatments)
-            tally["multi_case"] += sum(t.label == "multi_case" for t in parsed.treatments)
-        ids = _save(conn, path, snapshot_id, parsed)
-        sentences += ([ids[i] for i in t.citations] for t in parsed.treatments if t.citations)
-    resolve_by_string(conn)
-    resolve_by_parallel(conn)
-    crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
-    resolve_by_crosswalk(conn)
-    resolve_by_name(conn)
-    resolve_by_link(conn)  # copies the Resolutions above, so it runs last
+    # spawn: a worker starts clean, with no copy of this process's connection.
+    pool = ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) if workers > 1 else None
+    try:
+        for at in range(0, len(todo), _BATCH):
+            batch = todo[at : at + _BATCH]
+            with clock("read"):
+                jobs = _jobs(conn, data_home, batch)
+            with clock("parse"):
+                # chunksize: send jobs 8 at a time, to cut the cost of passing each one to a worker.
+                results = list(pool.map(_parse, jobs, chunksize=8) if pool else map(_parse, jobs))
+            saved = []
+            for (path, *_, snapshot_id), parsed in zip(batch, results, strict=True):
+                if isinstance(parsed, str):  # one bad Judgment must not stop the run
+                    report.errors[path] = parsed
+                    parsed = Parsed([], [])
+                else:
+                    tally["judgments"] += 1
+                    tally["citations"] += len(parsed.citations)
+                    tally["treatment_sentences"] += len(parsed.treatments)
+                    tally["multi_case"] += sum(t.label == "multi_case" for t in parsed.treatments)
+                saved.append((path, snapshot_id, parsed))
+            with clock("write"):
+                ids = _save(conn, saved)
+            sentences += (
+                [own[i] for i in t.citations]
+                for own, (*_, parsed) in zip(ids, saved, strict=True)
+                for t in parsed.treatments
+                if t.citations
+            )
+    finally:
+        if pool:
+            pool.shutdown()
+    for step in (resolve_by_string, resolve_by_parallel):
+        with clock(step.__name__):
+            step(conn)
+    with clock("build_crosswalk"):
+        crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
+    # `resolve_by_link` copies the Resolutions before it, so it runs last.
+    for step in (resolve_by_crosswalk, resolve_by_name, resolve_by_link):
+        with clock(step.__name__):
+            step(conn)
     # Every Citation got a pattern Treatment when saved; only Resolved ones keep it.
-    conn.execute(
-        "DELETE FROM treatments t USING citations c"
-        " WHERE t.citation_id = c.id AND c.cited_path IS NULL AND t.source = 'pattern'"
-    )
+    with clock("drop_unresolved_treatments"):
+        conn.execute(
+            "DELETE FROM treatments t USING citations c"
+            " WHERE t.citation_id = c.id AND c.cited_path IS NULL AND t.source = 'pattern'"
+        )
     resolved = {i for (i,) in conn.execute("SELECT id FROM citations WHERE cited_path IS NOT NULL")}
     report.counts = {
         "judgments": tally["judgments"],
@@ -88,61 +145,98 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     return report
 
 
-def _parse(
-    conn: psycopg.Connection, data_home: Path, path: str, case_id: str | None, title: str | None, sha256: str
-) -> Parsed:
-    data = clean_text_path(data_home, path).read_bytes()
-    if hashlib.sha256(data).hexdigest() != sha256:
-        raise ValueError("cleaned text changed since clean-text; rerun clean-text")
-    text = data.decode("utf-8")
-    opinions = [
-        Opinion(*row)
-        for row in conn.execute(
-            "SELECT number, author, char_start, char_end FROM opinions WHERE path = %s ORDER BY number",
-            [path],
-        )
-    ]
-    paragraphs = [
-        Paragraph(ordinal, number, start, end, text[start:end], opinion)
-        for ordinal, number, start, end, opinion in conn.execute(
-            "SELECT ordinal, number, char_start, char_end, opinion FROM paragraphs WHERE path = %s"
-            " ORDER BY ordinal",
-            [path],
-        )
-    ]
-    return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id, title=title)
+@contextmanager
+def _timed(seconds: dict[str, float], phase: str) -> Iterator[None]:
+    """Add the wall time of the block to `seconds[phase]`."""
+    start = time.perf_counter()
+    try:
+        yield
+    finally:
+        seconds[phase] = seconds.get(phase, 0.0) + time.perf_counter() - start
 
 
-def _save(conn: psycopg.Connection, path: str, snapshot_id: str, parsed: Parsed) -> list[int]:
-    """Replace the Judgment's Citations and their pattern Treatments (which go with them). Returns the
-    new Citation ids in the order of `parsed.citations`."""
-    citations, labelled = parsed.citations, by_citation(parsed.treatments)
-    rows = [
-        (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
-         c.paragraph, c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author,
-         c.matches if c.matches and c.matches > 1 else None, snapshot_id, EXTRACTOR_VERSION)
-        for c in citations
-    ]  # fmt: skip
+def _jobs(conn: psycopg.Connection, data_home: Path, batch: list[tuple]) -> list[_Job]:
+    """The batch's Opinions and paragraphs in two queries, one job per Judgment."""
+    paths = [row[0] for row in batch]
+    opinions, paragraphs = defaultdict(list), defaultdict(list)
+    for path, *row in conn.execute(
+        "SELECT path, number, author, char_start, char_end FROM opinions WHERE path = ANY(%s)"
+        " ORDER BY path, number",
+        [paths],
+    ):
+        opinions[path].append(tuple(row))
+    for path, *row in conn.execute(
+        "SELECT path, ordinal, number, char_start, char_end, opinion FROM paragraphs WHERE path = ANY(%s)"
+        " ORDER BY path, ordinal",
+        [paths],
+    ):
+        paragraphs[path].append(tuple(row))
+    return [
+        _Job(clean_text_path(data_home, path), sha256, path, case_id, title, opinions[path], paragraphs[path])
+        for path, case_id, title, sha256, _ in batch
+    ]
+
+
+def _parse(job: _Job) -> Parsed | str:
+    """Parse one Judgment, in a worker or in this process. Returns the error text if it fails."""
+    try:
+        data = job.clean_path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != job.sha256:
+            raise ValueError("cleaned text changed since clean-text; rerun clean-text")
+        text = data.decode("utf-8")
+        opinions = [Opinion(*row) for row in job.opinions]
+        paragraphs = [
+            Paragraph(ordinal, number, start, end, text[start:end], opinion)
+            for ordinal, number, start, end, opinion in job.paragraphs
+        ]
+        return parse_judgment(text, opinions, paragraphs, path=job.path, case_id=job.case_id, title=job.title)
+    except Exception as e:
+        return f"{type(e).__name__}: {e}"
+
+
+def _save(conn: psycopg.Connection, batch: list[tuple[str, str, Parsed]]) -> list[list[int]]:
+    """In one transaction, replace each Judgment's Citations and their pattern Treatments (which go with
+    them). Takes (path, snapshot_id, parsed) per Judgment. Returns each Judgment's new Citation ids, in
+    the order of its `parsed.citations`."""
+    total = sum(len(parsed.citations) for *_, parsed in batch)
     with conn.transaction():
-        conn.execute("DELETE FROM citations WHERE citing_path = %s", [path])
-        with conn.cursor() as cur:
-            cur.executemany(_INSERT, rows, returning=True)
-            ids = []
-            while rows:  # one result set per row
-                ids.append(cur.fetchone()[0])
-                if not cur.nextset():
-                    break
-            links = [(ids[c.refers_to], ids[i]) for i, c in enumerate(citations) if c.refers_to is not None]
-            cur.executemany("UPDATE citations SET refers_to = %s WHERE id = %s", links)
-            treatments = [
-                (ids[i], t.label, EXTRACTOR_VERSION, t.start, t.end)
-                if (t := labelled.get(i))
-                else (ids[i], "neutral", EXTRACTOR_VERSION, None, None)
-                for i in range(len(citations))
-            ]
-            cur.executemany(
-                "INSERT INTO treatments (citation_id, label, source, version, char_start, char_end)"
-                " VALUES (%s, %s, 'pattern', %s, %s, %s)",
-                treatments,
+        # Ids in parse order, as one insert per Citation gave them.
+        reserved = sorted(
+            i
+            for (i,) in conn.execute(
+                "SELECT nextval(pg_get_serial_sequence('citations', 'id')) FROM generate_series(1, %s)",
+                [total],
             )
+        )
+        conn.execute("DELETE FROM citations WHERE citing_path = ANY(%s)", [[path for path, *_ in batch]])
+        ids, at = [], 0
+        with conn.cursor() as cur:
+            with cur.copy(f"COPY cite_rows ({_COLUMNS}) FROM STDIN") as copy:
+                for path, snapshot_id, parsed in batch:
+                    own = reserved[at : at + len(parsed.citations)]
+                    at += len(own)
+                    ids.append(own)
+                    for i, c in zip(own, parsed.citations, strict=True):
+                        copy.write_row((
+                            i, None if c.refers_to is None else own[c.refers_to], path, c.raw, c.category,
+                            c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion, c.paragraph,
+                            c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author,
+                            c.matches if c.matches and c.matches > 1 else None, snapshot_id,
+                            EXTRACTOR_VERSION,
+                        ))  # fmt: skip
+            cur.execute(
+                f"INSERT INTO citations ({_COLUMNS}) OVERRIDING SYSTEM VALUE SELECT {_COLUMNS} FROM cite_rows"
+            )
+            with cur.copy(
+                "COPY treatments (citation_id, label, source, version, char_start, char_end) FROM STDIN"
+            ) as copy:
+                for own, (*_, parsed) in zip(ids, batch, strict=True):
+                    labelled = by_citation(parsed.treatments)
+                    for n, i in enumerate(own):
+                        t = labelled.get(n)
+                        copy.write_row(
+                            (i, t.label, "pattern", EXTRACTOR_VERSION, t.start, t.end)
+                            if t
+                            else (i, "neutral", "pattern", EXTRACTOR_VERSION, None, None)
+                        )
     return ids

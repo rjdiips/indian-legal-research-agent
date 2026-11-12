@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
+from indian_sc_judgments_mcp.citations import run as run_module
 from indian_sc_judgments_mcp.citations.report import write_report, write_treatment_report
 from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted, raw_text_path
@@ -140,10 +141,11 @@ def test_each_row_records_its_snapshot_and_extractor_version(conn, home):
     assert {(r[9], r[10]) for r in _citations(conn)} == {(snapshot_id, EXTRACTOR_VERSION)}
 
 
-def test_a_judgment_that_fails_to_parse_is_reported_and_skipped(conn, home):
+@pytest.mark.parametrize("workers", [1, 2])  # with 2, a worker process finds the error and returns it
+def test_a_judgment_that_fails_to_parse_is_reported_and_skipped(conn, home, workers):
     clean_text_path(home, BROKEN).write_text("edited by hand", encoding="utf-8")
 
-    report = cite(conn, data_home=home)
+    report = cite(conn, data_home=home, workers=workers)
 
     assert list(report.errors) == [BROKEN]
     assert "changed" in report.errors[BROKEN]
@@ -498,3 +500,42 @@ def test_both_reports_cover_every_citation_of_the_run_whatever_its_snapshot(conn
         assert f"`{older}`" in report and f"`{newer}`" in report
     for row in ["| overruled | 2 |", "| Cited Judgments with an `overruled` Treatment | 2 |"]:
         assert row in treatment, row
+
+
+def _rows(conn):
+    """Every Citation and Treatment column but the ids. A link to a Citation (`refers_to`, `citation_id`)
+    shows as that Citation's citing path and start offset, which do not change between runs."""
+    place = "(SELECT array[e.citing_path, e.char_start::text] FROM citations e WHERE e.id = {})"
+    citations = conn.execute(
+        "SELECT citing_path, raw, category, reporter, canon, year, supp, volume, page, method, candidates,"
+        " opinion, paragraph, char_start, char_end, parallel_group, case_name, cited_paragraph, cited_author,"
+        f" cited_path, snapshot_id, extractor_version, {place.format('c.refers_to')}"
+        " FROM citations c ORDER BY citing_path, char_start, char_end"
+    ).fetchall()
+    treatments = conn.execute(
+        f"SELECT {place.format('t.citation_id')}, label, source, probability, version, char_start, char_end"
+        " FROM treatments t ORDER BY 1"
+    ).fetchall()
+    return citations, treatments
+
+
+def test_one_worker_and_two_workers_give_identical_rows_and_reports(conn, tmp_path, monkeypatch):
+    monkeypatch.setattr(run_module, "_BATCH", 1)  # each Judgment in its own batch and transaction
+    texts = {CITING: TEXT, BROKEN: TEXT, OTHER: SUPRA_TEXT, "2099_1_60_70": TREATMENT_TEXT}
+    home = _corpus(conn, tmp_path / "home", texts, CITED, own={CITING: dict(case_id="2099 INSC 7")})
+    clean_text_path(home, BROKEN).write_text("edited by hand", encoding="utf-8")
+
+    def run(workers: int):
+        cited = cite(conn, data_home=home, workers=workers)
+        reports = tmp_path / f"reports-{workers}"
+        return (
+            _rows(conn),
+            write_report(conn, cited, reports).read_text(),
+            write_treatment_report(conn, cited, reports).read_text(),
+        )
+
+    one, two = run(1), run(2)
+
+    assert one == two
+    (citations, treatments), *_ = one
+    assert any(r[-1] for r in citations) and treatments  # links and Treatments were compared

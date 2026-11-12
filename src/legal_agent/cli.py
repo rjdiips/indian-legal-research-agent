@@ -10,6 +10,7 @@ legal-agent extract-text                      # raw text + Text quality from the
 legal-agent extract-text --tar-years 2020     # one Reporter year
 legal-agent clean-text                        # cleaned text, Pinpoint paragraphs, Bench size for all raw text
 legal-agent cite                              # Citations + reports/{citations,treatments}-<snapshot>.md
+legal-agent cite --workers 1                  # parse with 1 worker (default: one worker per core)
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 """
@@ -87,10 +88,16 @@ def main(argv: list[str] | None = None) -> int:
         "clean-text",
         help="clean every extracted raw text; save Pinpoint paragraphs and Bench size (rerun-safe)",
     )
-    commands.add_parser(
+    cite_ = commands.add_parser(
         "cite",
         help="find, save and resolve the Citations of every cleaned Judgment, then write the Resolution"
         " report and the Treatment report to reports/ (rerun-safe)",
+    )
+    cite_.add_argument(
+        "--workers",
+        type=int,
+        default=None,
+        help="worker processes that parse Judgments (default: one worker per core)",
     )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     commands.add_parser(
@@ -111,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "clean-text":
             return _clean_text(conn, home)
         if args.command == "cite":
-            return _cite(conn, home)
+            return _cite(conn, home, args.workers)
         if args.command == "report":
             print(f"report -> {write_report(conn)}")
             return 0
@@ -170,14 +177,17 @@ def _clean_text(conn: psycopg.Connection, home: Path) -> int:
     return 0
 
 
-def _cite(conn: psycopg.Connection, home: Path) -> int:
+def _cite(conn: psycopg.Connection, home: Path, workers: int | None) -> int:
     migrate(conn, MIGRATIONS_DIR)
-    report = cite(conn, data_home=home)
+    report = cite(conn, data_home=home, workers=workers)
     print("citations -> table citations")
     print(f"report -> {resolution.write_report(conn, report, REPORTS_DIR)}")
     print(f"report -> {resolution.write_treatment_report(conn, report, REPORTS_DIR)}")
     for name, value in report.counts.items():
-        print(f"  {name:<24}{value}")
+        print(f"  {name:<28}{value}")
+    print("seconds")
+    for phase, seconds in report.seconds.items():
+        print(f"  {phase:<28}{seconds:.1f}")
     for path, error in report.errors.items():
         print(f"  {path}: {error}", file=sys.stderr)
     return 0
