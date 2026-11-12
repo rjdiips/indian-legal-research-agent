@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
+from indian_sc_judgments_mcp.citations.report import write_report
 from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted, raw_text_path
 from indian_sc_judgments_mcp.corpus.loader import Judgment
@@ -294,3 +295,45 @@ def test_supra_mentions_and_short_names_take_the_resolution_of_the_earlier_citat
         ("Datar (supra)", None, None, None, None),  # no earlier case: never searched in the corpus
         ("Antrix Corporation", "2013_6_453_474", "short_name", 1, "(2014) 11 SCC 560"),
     ]
+
+
+def test_the_resolution_report_measures_the_run_by_method_category_decade_and_mention(conn, tmp_path):
+    home = _corpus(conn, tmp_path / "home", {CITING: SUPRA_TEXT, BROKEN: SUPRA_TEXT},
+                   {"2013_6_453_474": CITED["2013_6_453_474"]})  # fmt: skip
+    clean_text_path(home, BROKEN).write_text("edited by hand", encoding="utf-8")
+    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM snapshots").fetchone()
+
+    path = write_report(conn, cite(conn, data_home=home), tmp_path / "reports")
+
+    assert path == tmp_path / "reports" / f"citations-{snapshot_id[:12]}.md"
+    report = path.read_text()
+    assert f"Snapshot `{snapshot_id}`" in report
+    # SUPRA_TEXT: 4 case names, 3 strings (SCC, SCR, SCALE), 4 Supra mentions, 1 Short name. Resolved:
+    # the SCR string, its parallel SCC string, "Antrix (supra)" and "Antrix Corporation".
+    for row in [
+        "| Judgments parsed | 1 |",
+        "| Judgments with a parse error | 1 |",
+        "| Citations | 12 |",
+        "| Resolved | 4 (33.3%) |",
+        "| Ambiguous citations | 1 |",  # "Ram Singh (supra)"
+        "| Crosswalk entries | 1 |",
+        "| Crosswalk conflicts dropped | 0 |",
+        # By Citation category.
+        "| supreme_court | 3 | 2 | 66.7% |",
+        "| unknown | 9 | 2 | 22.2% |",
+        "| all | 12 | 4 | 33.3% |",
+        # By method: supreme_court alone, then all categories.
+        "| string | 1 (33.3%) | 1 (8.3%) |",
+        "| parallel | 1 (33.3%) | 1 (8.3%) |",
+        "| supra | 0 (0.0%) | 1 (8.3%) |",
+        "| short_name | 0 (0.0%) | 1 (8.3%) |",
+        "| Unresolved | 1 (33.3%) | 8 (66.7%) |",
+        # By decade of the Citing Judgment's Decision date (1 January 2000).
+        "| 2000s | 3 | 66.7% | 12 | 33.3% |",
+        # Supra mentions and Short names.
+        "| Supra mention | 4 | 33.3% | 1 |",
+        "| Short name | 1 | 8.3% | 1 |",
+    ]:
+        assert row in report, row
+    assert f"`{BROKEN}`" in report.split("## Parse errors")[1]
+    assert "5 of 373" in report  # the known OCR limit of string matches

@@ -9,7 +9,7 @@ legal-agent ingest --tar-years 1950-2026      # backfill older years (only new t
 legal-agent extract-text                      # raw text + Text quality from the latest Snapshot's tars
 legal-agent extract-text --tar-years 2020     # one Reporter year
 legal-agent clean-text                        # cleaned text, Pinpoint paragraphs, Bench size for all raw text
-legal-agent cite                              # Citations of every cleaned Judgment, resolved (rerun-safe)
+legal-agent cite                              # resolved Citations + reports/citations-<snapshot>.md
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 """
@@ -24,6 +24,7 @@ from pathlib import Path
 import httpx
 import psycopg
 
+from indian_sc_judgments_mcp.citations import report as resolution
 from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS
@@ -33,7 +34,7 @@ from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
-from legal_agent.pipeline import run_corpus, write_report
+from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
 
 
 def _span(years: tuple[int, ...] | range) -> str:
@@ -87,11 +88,14 @@ def main(argv: list[str] | None = None) -> int:
         help="clean every extracted raw text; save Pinpoint paragraphs and Bench size (rerun-safe)",
     )
     commands.add_parser(
-        "cite", help="find, save and resolve the Citations of every cleaned Judgment (rerun-safe)"
+        "cite",
+        help="find, save and resolve the Citations of every cleaned Judgment, then write the Resolution"
+        " report to reports/ (rerun-safe)",
     )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     commands.add_parser(
-        "run", help=f"ingest, extract-text and clean-text for English tars {_DEFAULT_TAR_YEARS}, then report"
+        "run",
+        help=f"ingest, extract-text, clean-text and cite for English tars {_DEFAULT_TAR_YEARS}, then report",
     )
     args = parser.parse_args(argv)
 
@@ -170,6 +174,7 @@ def _cite(conn: psycopg.Connection, home: Path) -> int:
     migrate(conn, MIGRATIONS_DIR)
     report = cite(conn, data_home=home)
     print("citations -> table citations")
+    print(f"report -> {resolution.write_report(conn, report, REPORTS_DIR)}")
     for name, value in report.counts.items():
         print(f"  {name:<24}{value}")
     for path, error in report.errors.items():

@@ -1,6 +1,7 @@
 """The whole corpus pipeline in one call, and its run report (issue 05).
 
-`run_corpus` chains ingest, raw text extraction and cleaning, then `write_report` writes
+`run_corpus` chains ingest, raw text extraction, cleaning and `cite` (which writes its Resolution
+report, `citations-<snapshot_id[:12]>.md`), then `write_report` writes
 `<reports_dir>/corpus-<snapshot_id[:12]>.md` from Postgres. Judgment counts are of the Judgments
 in that Snapshot; raw text, Text quality, cleaned text, paragraphs and Bench size only where they
 were derived under it (`raw_snapshot_id`, `clean_snapshot_id`). The report has no timestamps, so a
@@ -15,6 +16,8 @@ from pathlib import Path
 import httpx
 import psycopg
 
+from indian_sc_judgments_mcp.citations import report as resolution
+from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.download import Pacer
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS, tar_year
 from legal_agent.clean import clean_texts
@@ -39,6 +42,7 @@ def run_corpus(
     ingested = ingest_corpus(conn, client=client, data_home=data_home, tar_years=tar_years, pacer=pacer)
     extract_text(conn, data_home=data_home, years=ingested.tar_years, snapshot_id=ingested.snapshot_id)
     clean_texts(conn, data_home=data_home)
+    resolution.write_report(conn, cite(conn, data_home=data_home), reports_dir, ingested.snapshot_id)
     return write_report(conn, reports_dir, ingested.snapshot_id)
 
 

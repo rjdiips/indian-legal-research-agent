@@ -91,6 +91,17 @@ def test_the_report_names_its_snapshot_and_measures_the_corpus(conn, run):
     assert "| 2020s | 1 |" in report
 
 
+def test_the_run_cites_the_cleaned_judgments_and_writes_the_resolution_report(conn, run):
+    report_path = run()
+
+    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM snapshots").fetchone()
+    resolution = report_path.with_name(f"citations-{snapshot_id[:12]}.md").read_text()
+    assert f"Snapshot `{snapshot_id}`" in resolution
+    assert "| Judgments parsed | 4 |" in resolution  # the 4 cleaned Judgments
+    raws = [raw for (raw,) in conn.execute("SELECT raw FROM citations WHERE citing_path = '2017_7_348_348'")]
+    assert "[2017)7 SCR 326" in raws  # the one string in the mini tar's texts
+
+
 def test_the_report_counts_judgments_with_an_over_long_paragraph(conn, run, tmp_path):
     assert "| With a numbered paragraph over 20,000 characters | 0 |" in run().read_text()
     # A missed marker leaves a paragraph that swallows the ones after it.
