@@ -19,14 +19,15 @@ from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
 from indian_sc_judgments_mcp.citations.crosswalk import build_crosswalk, resolve_by_crosswalk
 from indian_sc_judgments_mcp.citations.extract import Citation, parse_judgment
 from indian_sc_judgments_mcp.citations.resolve import resolve_by_name, resolve_by_parallel, resolve_by_string
+from indian_sc_judgments_mcp.citations.short_names import resolve_by_link
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
 
 _INSERT = (
     "INSERT INTO citations (citing_path, raw, category, reporter, canon, year, supp, volume, page,"
     " opinion, paragraph, char_start, char_end, parallel_group, case_name, cited_paragraph, cited_author,"
-    " snapshot_id, extractor_version)"
-    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " candidates, snapshot_id, extractor_version)"
+    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id"
 )
 
 
@@ -59,6 +60,7 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
     resolve_by_crosswalk(conn)
     resolve_by_name(conn)
+    resolve_by_link(conn)  # copies the Resolutions above, so it runs last
     (resolved,) = conn.execute("SELECT count(*) FROM citations WHERE cited_path IS NOT NULL").fetchone()
     report.counts = {
         "judgments": tally["judgments"],
@@ -99,11 +101,18 @@ def _parse(
 def _save(conn: psycopg.Connection, path: str, snapshot_id: str, citations: list[Citation]) -> None:
     rows = [
         (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
-         c.paragraph, c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author, snapshot_id,
-         EXTRACTOR_VERSION)
+         c.paragraph, c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author,
+         c.matches if c.matches and c.matches > 1 else None, snapshot_id, EXTRACTOR_VERSION)
         for c in citations
     ]  # fmt: skip
     with conn.transaction():
         conn.execute("DELETE FROM citations WHERE citing_path = %s", [path])
         with conn.cursor() as cur:
-            cur.executemany(_INSERT, rows)
+            cur.executemany(_INSERT, rows, returning=True)
+            ids = []
+            while rows:  # one result set per row
+                ids.append(cur.fetchone()[0])
+                if not cur.nextset():
+                    break
+            links = [(ids[c.refers_to], ids[i]) for i, c in enumerate(citations) if c.refers_to is not None]
+            cur.executemany("UPDATE citations SET refers_to = %s WHERE id = %s", links)

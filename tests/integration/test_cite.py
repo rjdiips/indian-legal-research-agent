@@ -263,3 +263,34 @@ def test_each_run_rebuilds_the_crosswalk_in_full(conn, home):
     assert conn.execute("SELECT * FROM crosswalk").fetchall() == [
         ("[1996] 4 SCC 208", "1996_3_532_540", 2, snapshot_id),
     ]
+
+
+SUPRA_TEXT = (
+    "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+    "1. In Antrix Corporation v. Devas Multimedia (2014) 11 SCC 560 : [2013] 6 SCR 453 it was held.\n"
+    "2. Pricol Limited v. Johnson Controls (2014) 14 SCALE 74 is not in metadata.\n"
+    "3. Ram Singh v. Mohan Lal is one case; Ram Singh v. Gopal Das is another.\n"
+    "4. In Antrix (supra) and in Pricol Limited (supra), and in Ram Singh (supra), and in Datar (supra).\n"
+    "5. Antrix Corporation was followed.\n"
+)
+
+
+def test_supra_mentions_and_short_names_take_the_resolution_of_the_earlier_citation(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: SUPRA_TEXT}, {"2013_6_453_474": CITED["2013_6_453_474"]})
+
+    cite(conn, data_home=home)
+
+    rows = conn.execute(
+        "SELECT c.raw, c.cited_path, c.method, c.candidates, e.raw FROM citations c"
+        " LEFT JOIN citations e ON e.id = c.refers_to"
+        " WHERE c.citing_path = %s AND c.char_start > %s ORDER BY c.char_start",
+        [CITING, SUPRA_TEXT.index("4. In")],
+    ).fetchall()
+    assert rows == [
+        ("Antrix (supra)", "2013_6_453_474", "supra", 1, "(2014) 11 SCC 560"),
+        # The earlier Citation is Unresolved: so is the mention, but it keeps its link.
+        ("Pricol Limited (supra)", None, None, None, "(2014) 14 SCALE 74"),
+        ("Ram Singh (supra)", None, None, 2, None),  # two earlier cases: Ambiguous
+        ("Datar (supra)", None, None, None, None),  # no earlier case: never searched in the corpus
+        ("Antrix Corporation", "2013_6_453_474", "short_name", 1, "(2014) 11 SCC 560"),
+    ]

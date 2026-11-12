@@ -15,7 +15,9 @@
     "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2018] 11 SCR 765",
@@ -33,7 +35,29 @@
     "group": 1,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Joseph Shine",
+    "start": 463,
+    "end": 475,
+    "opinion": 1,
+    "paragraph": null,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 1,
+    "refers_to": 1
   },
   {
     "raw": "Joseph Shine v. Union of India",
@@ -51,7 +75,9 @@
     "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2019) 3 SCC 39",
@@ -69,7 +95,9 @@
     "group": 2,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2018] 11 SCR 765",
@@ -87,7 +115,9 @@
     "group": 2,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others Miscellaneous Application",
@@ -105,7 +135,9 @@
     "group": null,
     "case_name": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others Miscellaneous Application",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Delhi Administration v. Gurdip Singh Uban and Others",
@@ -123,7 +155,9 @@
     "group": null,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2000) 7 SCC 296",
@@ -141,7 +175,9 @@
     "group": 3,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2000] 2 Suppl. SCR 496",
@@ -159,7 +195,9 @@
     "group": 3,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2018] 11 SCR 765",
@@ -177,7 +215,9 @@
     "group": 4,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2000] 2 Suppl. SCR 496",
@@ -195,7 +235,9 @@
     "group": 5,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Joseph Shine v. Union of India",
@@ -213,7 +255,9 @@
     "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2019) 3 SCC 39",
@@ -231,7 +275,49 @@
     "group": 6,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Joseph Shine (supra)",
+    "start": 7690,
+    "end": 7710,
+    "opinion": 1,
+    "paragraph": 10,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 1,
+    "refers_to": 1
+  },
+  {
+    "raw": "Joseph Shine (supra)",
+    "start": 8697,
+    "end": 8717,
+    "opinion": 1,
+    "paragraph": 11,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 1,
+    "refers_to": 1
   },
   {
     "raw": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others",
@@ -249,7 +335,9 @@
     "group": null,
     "case_name": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Delhi Administration v. Gurdip Singh Uban and Others",
@@ -267,7 +355,9 @@
     "group": null,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2000) 7 SCC 296",
@@ -285,7 +375,29 @@
     "group": 7,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Gurdip Singh Uban (supra)",
+    "start": 14325,
+    "end": 14350,
+    "opinion": 1,
+    "paragraph": 18,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 1,
+    "refers_to": 8
   },
   {
     "raw": "Sone Lal v. State of U.P.",
@@ -303,7 +415,9 @@
     "group": null,
     "case_name": "Sone Lal v. State of U.P.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1982) 2 SCC 398",
@@ -321,7 +435,9 @@
     "group": 8,
     "case_name": "Sone Lal v. State of U.P",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2010) 8 SCC 383",
@@ -339,7 +455,9 @@
     "group": 9,
     "case_name": "Meghmala v Narasimha Reddy",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Joseph Shine v. Union of India",
@@ -357,7 +475,9 @@
     "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2019) 3 SCC 39",
@@ -375,6 +495,8 @@
     "group": 10,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   }
 ]

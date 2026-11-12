@@ -31,3 +31,11 @@ Not parsed: `(2000) s sec 151` (`2015_2_37_50`), `1997 (4) All ER 225` and `(199
 - `2023_16_1209_1524_pages` (`born_digital`, trimmed): ticket 02. The `2023_16_1209_1524` golden with
   four raw pages put back whole (pages 200, 215, 269 and 309 of the PDF, one in each Opinion), so
   each Opinion holds citation strings.
+
+Ticket 06 adds Supra mentions and Short names (`matches`, `refers_to`) to every expected file, and
+`2019_18_990_994` (its raw text was already here): "Ram Avtar (supra)" links to the name-only
+Citation "Union of India and Ors. Versus Ram Avtar" through the party that is not a Generic party.
+Known misses in the expected files: the running title `UNION OF INDIA & ORS. v. WING COMMANDER ...`
+in `2019_18_990_994` is read as a case name (ticket 05 own-title rule); "Justice KS Puttaswamy (9J)
+(supra)" and "Private Limited’s case (supra)" (from "Virgo Industries (Eng.) Private Limited")
+match no earlier case.

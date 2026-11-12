@@ -5,6 +5,7 @@ the number of Judgments found in `candidates`, so more than one marks an Ambiguo
 Methods run over all Citations still Unresolved, against all Judgments in metadata, not only those
 with text. A Citation never resolves to its own Judgment. The methods run in the order `string`,
 `parallel`, `crosswalk`, `name`; each one fills only Citations the earlier ones left Unresolved.
+Last, `short_names.resolve_by_link` copies these Resolutions to Supra mentions and Short names.
 """
 
 from __future__ import annotations

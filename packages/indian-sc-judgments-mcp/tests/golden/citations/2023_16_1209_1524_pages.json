@@ -15,7 +15,9 @@
     "group": null,
     "case_name": "Southwark London Borough Council v. Mills",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Naz Foundation v. Government of NCTD",
@@ -33,7 +35,229 @@
     "group": null,
     "case_name": "Naz Foundation v. Government of NCTD",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 3962,
+    "end": 3975,
+    "opinion": 1,
+    "paragraph": 17,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Jahan (supra)",
+    "start": 10804,
+    "end": 10817,
+    "opinion": 1,
+    "paragraph": 126,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Navtej (supra)",
+    "start": 11014,
+    "end": 11028,
+    "opinion": 1,
+    "paragraph": 129,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Indra Sarma (supra)",
+    "start": 12063,
+    "end": 12082,
+    "opinion": 1,
+    "paragraph": 146,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Shakti Vahini (supra)",
+    "start": 13833,
+    "end": 13854,
+    "opinion": 1,
+    "paragraph": 173,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Justice KS Puttaswamy (9J) (supra)",
+    "start": 13894,
+    "end": 13928,
+    "opinion": 1,
+    "paragraph": 174,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Jahan (supra)",
+    "start": 13962,
+    "end": 13975,
+    "opinion": 1,
+    "paragraph": 175,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Shakti Vahini (supra)",
+    "start": 13980,
+    "end": 14001,
+    "opinion": 1,
+    "paragraph": 175,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Justice KS Puttaswamy (9J) (supra)",
+    "start": 14522,
+    "end": 14556,
+    "opinion": 1,
+    "paragraph": 184,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Fourie (supra)",
+    "start": 15181,
+    "end": 15195,
+    "opinion": 1,
+    "paragraph": 193,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Fourie (supra)",
+    "start": 15231,
+    "end": 15245,
+    "opinion": 1,
+    "paragraph": 194,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "Roberts v. United States Jaycees",
@@ -51,7 +275,69 @@
     "group": null,
     "case_name": "Roberts v. United States Jaycees",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Navtej (supra)",
+    "start": 18598,
+    "end": 18612,
+    "opinion": 1,
+    "paragraph": 245,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 19491,
+    "end": 19504,
+    "opinion": 1,
+    "paragraph": 259,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 19736,
+    "end": 19749,
+    "opinion": 1,
+    "paragraph": 263,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "Kanailal Sur v. Paramnidhi Sadhu Khan",
@@ -69,7 +355,9 @@
     "group": null,
     "case_name": "Kanailal Sur v. Paramnidhi Sadhu Khan",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Arunkumar v. Inspector General of Registration",
@@ -87,7 +375,9 @@
     "group": null,
     "case_name": "Arunkumar v. Inspector General of Registration",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Mansur Rahman v. Superintendent of Police",
@@ -105,7 +395,9 @@
     "group": null,
     "case_name": "Mansur Rahman v. Superintendent of Police",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Latha v. Commissioner of Police",
@@ -123,7 +415,9 @@
     "group": null,
     "case_name": "Latha v. Commissioner of Police",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Sushma v. Commissioner of Police",
@@ -141,7 +435,49 @@
     "group": null,
     "case_name": "Sushma v. Commissioner of Police",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Shabnam Hashmi (supra",
+    "start": 23328,
+    "end": 23349,
+    "opinion": 1,
+    "paragraph": 308,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 24555,
+    "end": 24568,
+    "opinion": 1,
+    "paragraph": 325,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "Union of India v. Association of Democratic Reforms",
@@ -159,7 +495,9 @@
     "group": null,
     "case_name": "Union of India v. Association of Democratic Reforms",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Sheela Barse v. Union of India",
@@ -177,7 +515,9 @@
     "group": null,
     "case_name": "Sheela Barse v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "SC Advocates-on-Record Association v. Union of India",
@@ -195,7 +535,9 @@
     "group": null,
     "case_name": "SC Advocates-on-Record Association v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1993) 4 SCC 441",
@@ -213,7 +555,9 @@
     "group": 1,
     "case_name": "SC Advocates-on-Record Association v. Union of India",
     "cited_paragraph": "paragraph 505-507",
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "State of Punjab v. Ajaib Singh",
@@ -231,7 +575,9 @@
     "group": null,
     "case_name": "State of Punjab v. Ajaib Singh",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1995) 2 SCC 486",
@@ -249,7 +595,9 @@
     "group": 2,
     "case_name": "State of Punjab v. Ajaib Singh",
     "cited_paragraph": "paragraph 6",
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "MC Mehta v. Union of India",
@@ -267,7 +615,9 @@
     "group": null,
     "case_name": "MC Mehta v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2004) 6 SCC 588",
@@ -285,7 +635,9 @@
     "group": 3,
     "case_name": "MC Mehta v. Union of India",
     "cited_paragraph": "paragraphs 40 and 42",
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2005) 5 SCC 727",
@@ -303,7 +655,9 @@
     "group": 4,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "State of Maharashtra v. Manubhai Pragji Vashi",
@@ -321,7 +675,9 @@
     "group": null,
     "case_name": "State of Maharashtra v. Manubhai Pragji Vashi",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1995) 5 SCC 730",
@@ -339,7 +695,9 @@
     "group": 5,
     "case_name": "State of Maharashtra v. Manubhai Pragji Vashi",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1993) 4 SCC 204",
@@ -357,7 +715,49 @@
     "group": 6,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Vishaka (supra)",
+    "start": 27657,
+    "end": 27672,
+    "opinion": 1,
+    "paragraph": 336,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Maqbool Fida Husain (supra)",
+    "start": 30867,
+    "end": 30894,
+    "opinion": 2,
+    "paragraph": 12,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "D.S. Nakara v. Union of India",
@@ -375,7 +775,9 @@
     "group": null,
     "case_name": "D.S. Nakara v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "1983 (2) SCR 165",
@@ -393,7 +795,9 @@
     "group": 7,
     "case_name": "D.S. Nakara v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "K.S. Puttaswamy v. Union of I.",
@@ -411,7 +815,9 @@
     "group": null,
     "case_name": "K.S. Puttaswamy v. Union of I.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Jeeja Ghosh v. Union of India",
@@ -429,7 +835,69 @@
     "group": null,
     "case_name": "Jeeja Ghosh v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "K.S. Puttaswamy (supra)",
+    "start": 34990,
+    "end": 35013,
+    "opinion": 3,
+    "paragraph": 35,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 1,
+    "refers_to": 40
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 35326,
+    "end": 35339,
+    "opinion": 3,
+    "paragraph": 40,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 35470,
+    "end": 35483,
+    "opinion": 3,
+    "paragraph": 43,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "Rattan Arya v. State of T.N.",
@@ -447,7 +915,69 @@
     "group": null,
     "case_name": "Rattan Arya v. State of T.N.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Bill (supra)",
+    "start": 38596,
+    "end": 38608,
+    "opinion": 3,
+    "paragraph": 85,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Principal Secretary (supra)",
+    "start": 39196,
+    "end": 39223,
+    "opinion": 3,
+    "paragraph": 90,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Dharani Sugars (supra)",
+    "start": 39368,
+    "end": 39390,
+    "opinion": 3,
+    "paragraph": 90,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "Badshah v. Sou. Urmila Badshah Godse",
@@ -465,7 +995,9 @@
     "group": null,
     "case_name": "Badshah v. Sou. Urmila Badshah Godse",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "All Kerala Online Lottery Dealers Association v. State of Kerala & Ors.",
@@ -483,7 +1015,9 @@
     "group": null,
     "case_name": "All Kerala Online Lottery Dealers Association v. State of Kerala & Ors.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "State v. SJ Choudhary",
@@ -501,7 +1035,9 @@
     "group": null,
     "case_name": "State v. SJ Choudhary",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Royal College of Nursing of the United Kingdom v. Department of Health and Social Security",
@@ -519,7 +1055,9 @@
     "group": null,
     "case_name": "Royal College of Nursing of the United Kingdom v. Department of Health and Social Security",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Comdel Commodities Ltd. v. Siporex Trade S.A.",
@@ -537,7 +1075,9 @@
     "group": null,
     "case_name": "Comdel Commodities Ltd. v. Siporex Trade S.A.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2000] 4 All ER 913",
@@ -555,7 +1095,9 @@
     "group": 8,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Birmingham City Council v. Oakley",
@@ -573,7 +1115,9 @@
     "group": null,
     "case_name": "Birmingham City Council v. Oakley",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2001] 1 All ER 385",
@@ -591,7 +1135,9 @@
     "group": 9,
     "case_name": "Birmingham City Council v. Oakley",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Southwark London Borough Council v. Mills",
@@ -609,7 +1155,9 @@
     "group": null,
     "case_name": "Southwark London Borough Council v. Mills",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2013] 10 SCR 259",
@@ -627,7 +1175,9 @@
     "group": 10,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2015] 10 SCR 880",
@@ -645,7 +1195,9 @@
     "group": 11,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "1996 (2) SCC 428",
@@ -663,7 +1215,9 @@
     "group": 12,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1996) 2 SCC 428",
@@ -681,7 +1235,9 @@
     "group": 13,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "USA v. Exim Aides Silk Exporter",
@@ -699,7 +1255,9 @@
     "group": null,
     "case_name": "USA v. Exim Aides Silk Exporter",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[1999] 2 SCR 958",
@@ -717,7 +1275,9 @@
     "group": 14,
     "case_name": "USA v. Exim Aides Silk Exporter",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "BR Enterprises v. State of U.P.",
@@ -735,7 +1295,9 @@
     "group": null,
     "case_name": "BR Enterprises v. State of U.P.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[1999] 2 SCR 1111",
@@ -753,7 +1315,9 @@
     "group": 15,
     "case_name": "BR Enterprises v. State of U.P.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Reserve Bank of India v. Peerle.",
@@ -771,7 +1335,9 @@
     "group": null,
     "case_name": "Reserve Bank of India v. Peerle.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Bank of India v. Vijay Transport & Ors.",
@@ -789,7 +1355,89 @@
     "group": null,
     "case_name": "Bank of India v. Vijay Transport & Ors.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
+  },
+  {
+    "raw": "Common Cause (supra)",
+    "start": 44665,
+    "end": 44685,
+    "opinion": 3,
+    "paragraph": 140,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Common Cause (supra)",
+    "start": 44740,
+    "end": 44760,
+    "opinion": 3,
+    "paragraph": 141,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "Vishaka (supra)",
+    "start": 44786,
+    "end": 44801,
+    "opinion": 3,
+    "paragraph": 142,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
+  },
+  {
+    "raw": "NALSA (supra)",
+    "start": 44913,
+    "end": 44926,
+    "opinion": 3,
+    "paragraph": 144,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null,
+    "matches": 0,
+    "refers_to": null
   },
   {
     "raw": "Jahan v. Asokan K.M.",
@@ -807,7 +1455,9 @@
     "group": null,
     "case_name": "Jahan v. Asokan K.M.",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Shakti Vahini v. Union of India",
@@ -825,7 +1475,9 @@
     "group": null,
     "case_name": "Shakti Vahini v. Union of India",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2018) 16 SCC 368",
@@ -843,7 +1495,9 @@
     "group": 16,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2018) 7 SCC 192",
@@ -861,6 +1515,8 @@
     "group": 17,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   }
 ]

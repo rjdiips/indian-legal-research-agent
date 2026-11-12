@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from indian_sc_judgments_mcp.citations.extract import parse_judgment
+from indian_sc_judgments_mcp.citations.short_names import is_generic
 from indian_sc_judgments_mcp.corpus.clean import clean_text
 from indian_sc_judgments_mcp.corpus.parse import opinions, paragraphs
 
@@ -27,6 +28,7 @@ TITLES = {
     "2017_7_348_348": "POORAN CHANDRA JOSHI & ORS. versus BISWAN CHANDRA HARRIS (DEAD) BY L.RS.",
     "2015_2_37_50": "WALTER BAU AG, LEGAL SUCCESSOR, OF THE  ORIGINAL CONTRACTOR, DYCKERHOFF & WIDMANN AG"
     " versus MUNICIPAL CORPORATION OF GREATER MUMBAI &  ANR.",
+    "2019_18_990_994": "G H UNION OF INDIA & ORS. versus WING COMMANDER S.P. RATHORE",
     "2020_4_476_479": "UNION OF INDIA & ORS versus G RAMESH",
     "2023_16_859_871": "M/S BHARAT PETROLEUM CORPORATION LTD. AND ANOTHER versus ATM CONSTRUCTIONS PVT. LTD.",
     "2023_16_1209_1524": "SUPRIYO @ SUPRIYA CHAKRABORTY & ANR versus UNION OF INDIA",
@@ -266,6 +268,7 @@ GOLDENS = [
     "2015_2_37_50",  # ocr: SCALE, `sec` for SCC
     "2016_4_157_170",
     "2017_7_348_348",
+    "2019_18_990_994",  # a Supra mention of an unreported case named with a Generic party
     "2020_4_476_479",  # JT
     "2023_16_859_871",  # AIR SC and High Court, ILR, SCC OnLine, damaged INSC
     "2023_16_1209_1524",  # four Opinions
@@ -282,3 +285,146 @@ def test_golden_judgments_give_their_hand_checked_citations(path):
     expected = json.loads((EXPECTED / f"{path}.json").read_text(encoding="utf-8"))
     assert [asdict(c) for c in cites] == expected
     assert all(text[c.start : c.end] == c.raw for c in cites)
+
+
+SUPRA = (
+    "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+    "1. In Antrix Corporation Limited v. Devas Multimedia [2013] 6 SCR 453 the point was settled.\n"
+    "2. In Antrix (supra), this Court held so.\n"
+)
+
+
+def links(cites):
+    """Each Supra mention or Short name with the raw text of the Citation it refers to."""
+    return [
+        (c.raw, cites[c.refers_to].raw if c.refers_to is not None else None, c.matches)
+        for c in cites
+        if c.matches is not None
+    ]
+
+
+def test_a_supra_mention_links_to_the_first_string_of_the_earlier_case():
+    cites = parse(SUPRA)
+
+    assert links(cites) == [("Antrix (supra)", "[2013] 6 SCR 453", 1)]
+    (mention,) = [c for c in cites if c.matches is not None]
+    assert (mention.reporter, mention.case_name, mention.category, mention.paragraph) == (
+        None,
+        None,
+        "unknown",
+        2,
+    )
+
+
+def test_a_bare_short_name_links_to_the_earlier_case_but_a_hyphenated_party_does_not():
+    text = (
+        "1. Joseph Shine v. Union of India [2018] 11 SCR 765 is the case.\n"
+        "2. In Joseph Shine case, the scheme was read down; counsel for the petitioner-Joseph Shine agreed.\n"
+    )
+
+    assert links(parse(text)) == [("Joseph Shine", "[2018] 11 SCR 765", 1)]
+
+
+def test_a_name_before_its_earlier_case_is_not_a_short_name():
+    text = "1. Joseph Shine spoke first.\n2. Joseph Shine v. Union of India [2018] 11 SCR 765 came later.\n"
+
+    assert links(parse(text)) == []
+
+
+def test_a_supra_mention_that_matches_no_earlier_case_links_to_nothing():
+    text = "1. In Pricol Limited (supra), it was held.\n2. Antrix v. Devas [2013] 6 SCR 453 came later.\n"
+
+    assert links(parse(text)) == [("Pricol Limited (supra)", None, 0)]
+
+
+def test_a_mention_that_matches_two_earlier_cases_is_ambiguous():
+    text = (
+        "1. Ram Singh v. Mohan Lal [2000] 1 SCR 1 and Ram Singh v. Gopal Das [2001] 1 SCR 2 differ.\n"
+        "2. In Ram Singh (supra), and in Ram Singh, the Court held.\n"
+    )
+
+    assert links(parse(text)) == [("Ram Singh (supra)", None, 2), ("Ram Singh", None, 2)]
+
+
+def test_a_supra_mention_links_to_a_case_cited_in_an_earlier_opinion():
+    text = (
+        "JUDGMENT\nDR. D.Y. CHANDRACHUD, CJI\n"
+        "1. In Navtej Singh Johar v. Union of India [2018] 7 SCR 379 the law changed.\n"
+        + "".join(f"{n}. The first opinion, paragraph {n}.\n" for n in range(2, 7))
+        + "SANJAY KISHAN KAUL, J.\n"
+        + "".join(f"{n}. The second opinion, paragraph {n}.\n" for n in range(1, 5))
+        + "5. I agree with what Navtej Singh Johar (supra) held.\n"
+    )
+
+    cites = parse(text)
+
+    assert links(cites) == [("Navtej Singh Johar (supra)", "[2018] 7 SCR 379", 1)]
+    assert [c.opinion for c in cites if c.matches is not None] == [2]
+
+
+@pytest.mark.parametrize(
+    ("party", "generic"),
+    [
+        ("State of Punjab", True),
+        ("State of U.P.", True),
+        ("The State of Bihar & Ors.", True),
+        ("Union of India", True),
+        ("U.O.I.", True),
+        ("Union of India through Secretary", True),
+        ("Commissioner of Income Tax", True),
+        ("C.I.T.", True),
+        ("Commissioner of Central Excise", True),
+        ("Collector of Customs", True),
+        ("Government of NCT of Delhi", True),
+        ("Central Bureau of Investigation", True),
+        ("King-Emperor", True),
+        ("Ram Avtar", False),
+        ("Tata Cellular", False),
+        ("Delhi Administration", False),
+        ("Statesman Ltd.", False),
+    ],
+)
+def test_the_generic_party_list(party, generic):
+    assert is_generic(party) is generic
+
+
+def test_a_generic_party_is_never_a_short_name():
+    text = (
+        "1. Tata Cellular v. Union of India [1994] 2 Suppl. SCR 122 is the case.\n"
+        "2. Union of India relies on Tata Cellular, and Union of India (supra) is no name for it.\n"
+    )
+
+    assert links(parse(text)) == [
+        ("Tata Cellular", "[1994] 2 Suppl. SCR 122", 1),
+        ("Union of India (supra)", None, 0),
+    ]
+
+
+def test_the_parties_of_a_case_name_written_again_are_not_short_names():
+    # 2025_4_2742_2752: `v` with no dot is not read as a case name, but its parties are no Short names.
+    text = (
+        "1. Derry v. Peek (1889) 14 AC 337 and Sadhu Singh etc. v. Pritam Singh, Etc. ILR (1976) 1 P&H 120.\n"
+        "2. In the case of Derry v Peek: (1889) 14 AC 337, and in Sadhu Singh etc. v. Pritam Singh.\n"
+    )
+
+    assert links(parse(text)) == []
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        # Supra names are shorter than the case name written first.
+        ("2015_2_37_50", ("Antrix (supra)", "2013 (6) SCR 453", 1)),
+        # A bare Short name: `In Joseph Shine case`.
+        ("2023_4_585_595", ("Joseph Shine", "[2018] 11 SCR 765", 1)),
+        ("2023_4_585_595", ("Gurdip Singh Uban (supra)", "(2000) 7 SCC 296", 1)),
+        # The earlier Citation is a name only, so the mention will stay Unresolved but keeps its link.
+        ("2019_18_990_994", ("Ram Avtar (supra)", "Union of India and Ors. Versus Ram Avtar", 1)),
+        # A Supra mention in Opinion 3 links to a name in an earlier paragraph of the same Opinion.
+        ("2023_16_1209_1524", ("K.S. Puttaswamy (supra)", "K.S. Puttaswamy v. Union of I.", 1)),
+    ],
+)
+def test_golden_supra_mentions_and_short_names_link_to_the_earlier_case(path, expected):
+    _, cites = parse_golden(path)
+
+    assert expected in links(cites)

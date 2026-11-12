@@ -15,7 +15,9 @@
     "group": null,
     "case_name": "Ram Chandra Singh v. Savitri Devi and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2003] Supp. 4 SCR 543",
@@ -33,7 +35,9 @@
     "group": 1,
     "case_name": "Ram Chandra Singh v. Savitri Devi and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2003) 8 SCC 319",
@@ -51,7 +55,9 @@
     "group": 1,
     "case_name": "Ram Chandra Singh v. Savitri Devi and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Lazarus Estates Ltd. v. Beasley",
@@ -69,7 +75,9 @@
     "group": null,
     "case_name": "Lazarus Estates Ltd. v. Beasley",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1956) 1 QB 702",
@@ -87,7 +95,9 @@
     "group": 2,
     "case_name": "Lazarus Estates Ltd. v. Beasley",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Derry v. Peek",
@@ -105,7 +115,9 @@
     "group": null,
     "case_name": "Derry v. Peek",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1889) 14 AC 337",
@@ -123,7 +135,9 @@
     "group": 3,
     "case_name": "Derry v. Peek",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Lazarus Estates Ltd. Vs. Beasley",
@@ -141,7 +155,9 @@
     "group": null,
     "case_name": "Lazarus Estates Ltd. Vs. Beasley",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1956) 1 QB 702",
@@ -159,7 +175,9 @@
     "group": 4,
     "case_name": "Lazarus Estates Ltd. Vs. Beasley",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "Ram Chandra Singh Vs. Savitri Devi and Others",
@@ -177,7 +195,9 @@
     "group": null,
     "case_name": "Ram Chandra Singh Vs. Savitri Devi and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(2003) 8 SCC 319",
@@ -195,7 +215,9 @@
     "group": 5,
     "case_name": "Ram Chandra Singh Vs. Savitri Devi and Others",
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "(1889) 14 AC 337",
@@ -213,6 +235,8 @@
     "group": 6,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   }
 ]

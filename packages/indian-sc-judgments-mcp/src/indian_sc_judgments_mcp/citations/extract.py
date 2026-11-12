@@ -66,6 +66,11 @@ class Citation:
     case_name: str | None = None  # as written: the name itself, or the name before a string
     cited_paragraph: str | None = None  # as written after the string: `para 1159`
     cited_author: str | None = None  # as written after the string: `per Sikri CJ`
+    # Supra mentions and Short names only (None on other Citations): the number of earlier cases the
+    # mention matches (0 none, 2+ Ambiguous), and the index in `Parsed.citations` of the earlier
+    # Citation it links to when it matches one case.
+    matches: int | None = None
+    refers_to: int | None = None
 
 
 @dataclass(frozen=True)
@@ -467,4 +472,6 @@ def parse_judgment(
         )  # fmt: skip
         for s, e in names
     ]
-    return Parsed(sorted(citations, key=lambda c: c.start))
+    from indian_sc_judgments_mcp.citations.short_names import link_mentions  # it imports this module
+
+    return Parsed(link_mentions(text, sorted(citations, key=lambda c: c.start), place))

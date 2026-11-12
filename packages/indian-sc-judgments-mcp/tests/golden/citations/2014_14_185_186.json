@@ -15,7 +15,9 @@
     "group": 1,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   },
   {
     "raw": "[2014] 14SCR180",
@@ -33,6 +35,8 @@
     "group": 2,
     "case_name": null,
     "cited_paragraph": null,
-    "cited_author": null
+    "cited_author": null,
+    "matches": null,
+    "refers_to": null
   }
 ]
