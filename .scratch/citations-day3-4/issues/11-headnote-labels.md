@@ -4,6 +4,8 @@
 
 A headnote label is the editor's summary of what the Citing Judgment did. It is not the Citing Judgment's own sentence. ADR-0004 defines a pattern Treatment as the Citing Judgment's own act, so headnote labels need their own `source`. Report and measure them separately (PRD §10: "Results for headnote labels, reported separately").
 
+**Where the labels are:** Pinpoint paragraphs start after the delivery line, so the text before paragraph 1 is the headnote. Its Citations have no `paragraph`. Use that as the headnote boundary. Editorial labels can also sit inside the body: dashed labels and `Case Law Reference` rows. The pattern rules already skip both (`_DASH_BEFORE`, `_ROW_BEFORE` and `_ROW_AFTER` in `treatment/patterns.py`). Reuse those rules to find them.
+
 **Blocked by:** 10
 
 **Status:** ready-for-agent
@@ -39,7 +41,7 @@ A headnote label is the editor's summary of what the Citing Judgment did. It is 
   - the count of unlabelled appeal outcomes;
   - an agreement table of headnote label against pattern label, per (Citing Judgment, Cited Judgment) pair. The headnote and the body hold separate Citation rows for the same case, so compare by pair, not by Citation row.
 - [ ] The report states that headnote labels are editorial silver labels, and that it does not measure their precision.
-- [ ] The report gives the number of pattern Treatments whose sentence is inside a headnote label list. If this number is not zero, the pattern labels already count some editorial labels as the Citing Judgment's own act. Record the number in the ticket comments, and open a new `needs-triage` ticket to fix it. Do not fix it in this ticket.
+- [ ] A golden test checks that a headnote line "X (2005) 2 SCC 479 – overruled." with a Resolved Citation gives a `headnote` `overruled` row and a pattern `neutral` row, never a pattern `overruled` row.
 - [ ] The Postgres end-to-end test checks the headnote rows and the report section on the fixture corpus.
 - [ ] A rerun rebuilds the headnote Treatments with the Citations.
 - [ ] The real-run report is committed. The ticket comments record the headline counts.
@@ -47,7 +49,7 @@ A headnote label is the editor's summary of what the Citing Judgment did. It is 
 
 ## Out of scope
 
-- Headnote and section splitting. Find the label lists in the cleaned text as it is.
+- Headnote and section splitting. Use the paragraph boundary above. PRD Day 1–2 step 1 still plans full splitting. Make that ticket when retrieval or the decision model needs the sections.
 - Any change to the pattern labels or their rules.
 - Precision of headnote labels. The Day 8 audit can sample them.
 
@@ -64,3 +66,9 @@ Reasons:
 - Agreement between headnote and pattern labels is a free check on the pattern labels before the Day 8 audit. It can also show where to focus the audit sample.
 - One suffix often covers a list of several cases. ADR-0004 gives a multi-case pattern sentence no label, so headnotes need their own rule.
 - The data has noise. Example: "Info Park Kerala v. Assistant Commissioner of Income Tax (2008) 4 KLT 782 - overruled" names a High Court decision under appeal. So measure this signal separately. Do not merge it into the pattern labels.
+
+Check on 2026-11-12: pattern labels do not read headnotes. No headnote splitting ticket is needed for this work.
+- All 127 pattern `overruled` Treatments are on Citations inside a numbered paragraph. They name 44 distinct Cited Judgments. Citations with no paragraph have only `followed` (3) and `neutral` (153,907) pattern labels.
+- None of the 127 sentences has a dashed "– overruled" suffix, `[Para` or `HELD`.
+- The HUDA headnote line in `2019_12_516_531` has no pattern label, because its Citation of `(2005) 2 SCC 479` is not resolved.
+- `treatment/patterns.py` skips headnotes, dashed labels and `Case Law Reference` rows on purpose (ADR-0004).
