@@ -18,15 +18,15 @@ import psycopg
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
 from indian_sc_judgments_mcp.citations.crosswalk import build_crosswalk, resolve_by_crosswalk
 from indian_sc_judgments_mcp.citations.extract import Citation, parse_judgment
-from indian_sc_judgments_mcp.citations.resolve import resolve_by_parallel, resolve_by_string
+from indian_sc_judgments_mcp.citations.resolve import resolve_by_name, resolve_by_parallel, resolve_by_string
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
 
 _INSERT = (
     "INSERT INTO citations (citing_path, raw, category, reporter, canon, year, supp, volume, page,"
-    " opinion, paragraph, char_start, char_end, parallel_group, cited_paragraph, cited_author,"
+    " opinion, paragraph, char_start, char_end, parallel_group, case_name, cited_paragraph, cited_author,"
     " snapshot_id, extractor_version)"
-    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
 
 
@@ -39,14 +39,14 @@ class CiteReport:
 def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     """Run on every cleaned Judgment. The caller applies the migrations first."""
     todo = conn.execute(
-        "SELECT path, case_id, clean_text_sha256, clean_snapshot_id FROM judgments"
+        "SELECT path, case_id, title, clean_text_sha256, clean_snapshot_id FROM judgments"
         " WHERE clean_text_sha256 IS NOT NULL ORDER BY path"
     ).fetchall()
     report = CiteReport(counts={})
     tally: Counter[str] = Counter()
-    for path, case_id, sha256, snapshot_id in todo:
+    for path, case_id, title, sha256, snapshot_id in todo:
         try:
-            citations = _parse(conn, data_home, path, case_id, sha256)
+            citations = _parse(conn, data_home, path, case_id, title, sha256)
         except Exception as e:  # one bad Judgment must not stop the run
             report.errors[path] = f"{type(e).__name__}: {e}"
             citations = []
@@ -58,6 +58,7 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     resolve_by_parallel(conn)
     crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
     resolve_by_crosswalk(conn)
+    resolve_by_name(conn)
     (resolved,) = conn.execute("SELECT count(*) FROM citations WHERE cited_path IS NOT NULL").fetchone()
     report.counts = {
         "judgments": tally["judgments"],
@@ -71,7 +72,7 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
 
 
 def _parse(
-    conn: psycopg.Connection, data_home: Path, path: str, case_id: str | None, sha256: str
+    conn: psycopg.Connection, data_home: Path, path: str, case_id: str | None, title: str | None, sha256: str
 ) -> list[Citation]:
     data = clean_text_path(data_home, path).read_bytes()
     if hashlib.sha256(data).hexdigest() != sha256:
@@ -92,13 +93,13 @@ def _parse(
             [path],
         )
     ]
-    return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id).citations
+    return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id, title=title).citations
 
 
 def _save(conn: psycopg.Connection, path: str, snapshot_id: str, citations: list[Citation]) -> None:
     rows = [
         (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
-         c.paragraph, c.start, c.end, c.group, c.cited_paragraph, c.cited_author, snapshot_id,
+         c.paragraph, c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author, snapshot_id,
          EXTRACTOR_VERSION)
         for c in citations
     ]  # fmt: skip

@@ -51,41 +51,46 @@ def _judgment(path: str, snapshot_id: str, **values) -> Judgment:
          "cnr", "disposal_nature", "court", "available_languages", "nc_display", "scraped_at"],
     )  # fmt: skip
     return Judgment(
-        path=path, decision_date=dt.date(2000, 1, 1), reporter_year=2099,
-        snapshot_id=snapshot_id, source_uri="fixture", **{**fields, **values},
+        path=path, reporter_year=2099, snapshot_id=snapshot_id, source_uri="fixture",
+        **{**fields, "decision_date": dt.date(2000, 1, 1), **values},
     )  # fmt: skip
+
+
+def _corpus(conn, home: Path, texts: dict[str, str], cited: dict[str, dict], own=None) -> Path:
+    """Cleaned Judgments with the given texts (`own` adds to their metadata), and the cited cases'
+    metadata (no text)."""
+    migrate(conn, MIGRATIONS_DIR)
+    snapshot = Snapshot.from_listing([])
+    save_snapshot(conn, snapshot, {})
+    judgments = [_judgment(p, snapshot.snapshot_id, **v) for p, v in cited.items()]
+    upsert_judgments(
+        conn, [*judgments, *(_judgment(p, snapshot.snapshot_id, **(own or {}).get(p, {})) for p in texts)]
+    )
+    for path, text in texts.items():
+        dest = raw_text_path(home, path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
+        sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+        save_raw_text(conn, Extracted(path, sha, TextQuality.BORN_DIGITAL, 1, 0, dest), snapshot.snapshot_id)
+    clean_texts(conn, data_home=home)
+    return home
 
 
 @pytest.fixture
 def home(conn, tmp_path) -> Path:
     """Two cleaned Judgments (one whose cleaned file is later broken) and the cited cases' metadata."""
-    migrate(conn, MIGRATIONS_DIR)
-    snapshot = Snapshot.from_listing([])
-    save_snapshot(conn, snapshot, {})
-    judgments = [_judgment(p, snapshot.snapshot_id, **v) for p, v in CITED.items()]
-    upsert_judgments(
-        conn,
-        [
-            *judgments,
-            _judgment(CITING, snapshot.snapshot_id, case_id="2099 INSC 7"),
-            _judgment(BROKEN, snapshot.snapshot_id),
-        ],
+    return _corpus(
+        conn, tmp_path, {CITING: TEXT, BROKEN: TEXT}, CITED, own={CITING: dict(case_id="2099 INSC 7")}
     )
-    for path in (CITING, BROKEN):
-        dest = raw_text_path(tmp_path, path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(TEXT, encoding="utf-8")
-        sha = hashlib.sha256(dest.read_bytes()).hexdigest()
-        save_raw_text(conn, Extracted(path, sha, TextQuality.BORN_DIGITAL, 1, 0, dest), snapshot.snapshot_id)
-    clean_texts(conn, data_home=tmp_path)
-    return tmp_path
 
 
-def _citations(conn, path=CITING):
+def _citations(conn, path=CITING, *, strings_only=False):
     return conn.execute(
         "SELECT raw, category, cited_path, method, candidates, opinion, paragraph, char_start, char_end,"
-        " snapshot_id, extractor_version, cited_paragraph, cited_author, parallel_group"
-        " FROM citations WHERE citing_path = %s ORDER BY char_start",
+        " snapshot_id, extractor_version, case_name, cited_paragraph, cited_author, parallel_group"
+        " FROM citations WHERE citing_path = %s"
+        + (" AND reporter IS NOT NULL" if strings_only else "")
+        + " ORDER BY char_start",
         [path],
     ).fetchall()
 
@@ -93,7 +98,7 @@ def _citations(conn, path=CITING):
 def test_each_citation_is_saved_with_its_place_and_resolved_by_string(conn, home):
     cite(conn, data_home=home)
 
-    rows = [r for r in _citations(conn) if r[6] < 6]
+    rows = [r for r in _citations(conn, strings_only=True) if r[6] < 6]
     text = clean_text_path(home, CITING).read_text(encoding="utf-8")
     assert [(r[0], r[1], r[2], r[3], r[4], r[6]) for r in rows] == [
         ("[2013] 6 SCR 453", "supreme_court", "2013_6_453_474", "string", 1, 1),
@@ -106,13 +111,13 @@ def test_each_citation_is_saved_with_its_place_and_resolved_by_string(conn, home
         ("AIR 1931 All 429", "high_court", None, None, None, 5),  # never resolved
     ]  # the Judgment's own SCR and INSC strings are left out
     assert all(text[r[7] : r[8]] == r[0] and r[5] == 1 for r in rows)
-    assert [(r[11], r[12]) for r in rows if r[11] or r[12]] == [("para 12", "per Sikri CJ")]
+    assert [(r[12], r[13]) for r in rows if r[12] or r[13]] == [("para 12", "per Sikri CJ")]
 
 
 def test_a_string_chained_to_a_string_resolved_string_resolves_by_parallel(conn, home):
     cite(conn, data_home=home)
 
-    rows = [r for r in _citations(conn) if r[6] == 6]
+    rows = [r for r in _citations(conn, strings_only=True) if r[6] == 6]
     assert [(r[0], r[2], r[3], r[4]) for r in rows] == [
         ("(1996) 4 SCC 208", "1996_3_532_540", "parallel", 1),
         ("1996 (3) SCR 532", "1996_3_532_540", "string", 1),  # `string` comes first and keeps its method
@@ -121,7 +126,7 @@ def test_a_string_chained_to_a_string_resolved_string_resolves_by_parallel(conn,
         ("AIR 1964 SC 1810", None, None, None),  # its only partner is Ambiguous
         ("[1964] SCR 831", None, None, 2),
     ]
-    groups = [r[13] for r in rows]
+    groups = [r[14] for r in rows]
     assert groups[0] == groups[1] != groups[2] == groups[3] != groups[4] == groups[5]
 
 
@@ -142,7 +147,7 @@ def test_a_judgment_that_fails_to_parse_is_reported_and_skipped(conn, home):
     assert list(report.errors) == [BROKEN]
     assert "changed" in report.errors[BROKEN]
     assert _citations(conn, BROKEN) == []
-    assert len(_citations(conn)) == 14
+    assert len(_citations(conn, strings_only=True)) == 14
     assert report.counts["judgments"] == 1
 
 
@@ -155,27 +160,70 @@ def test_a_rerun_gives_identical_rows(conn, home):
     assert (_citations(conn), _citations(conn, BROKEN)) == first
 
 
+# The Citing Judgment is decided on 1 January 2000 (`_judgment`).
+NAMES_TEXT = (
+    "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+    "1. In Ram Singh v. State of Punjab the point was settled.\n"
+    "2. Mohan Lal v. Union of India came later.\n"
+    "3. Sita Devi v. State of Bihar is a name two cases share.\n"
+    "4. Gopal Das v. Hari Ram [1990] 1 SCR 99 = AIR 1990 SC 5 is not in metadata under those strings.\n"
+    "5. Antrix Corporation v. Devas Multimedia [2013] 6 SCR 453 resolves by its string.\n"
+)
+NAMES_CITED = {
+    "1990_1_10_20": dict(petitioner="RAM SINGH", respondent="STATE OF PUNJAB",
+                         decision_date=dt.date(1990, 1, 1)),
+    "2005_1_10_20": dict(title="MOHAN LAL versus UNION OF INDIA", decision_date=dt.date(2005, 1, 1)),
+    "1980_1_10_20": dict(title="SITA DEVI versus STATE OF BIHAR", decision_date=dt.date(1980, 1, 1)),
+    "1985_1_10_20": dict(title="SMT. SITA DEVI versus THE STATE OF BIHAR", decision_date=dt.date(1985, 1, 1)),
+    "1991_1_10_20": dict(title="GOPAL DAS versus HARI RAM & ORS.", decision_date=dt.date(1991, 1, 1)),
+    "2013_6_453_474": dict(citation="[2013] 6 S.C.R. 453", decision_date=dt.date(2013, 1, 1)),
+    # Same parties as the string's case name, but the string already resolved to another Judgment.
+    "1999_1_10_20": dict(title="ANTRIX CORPORATION LTD. versus DEVAS MULTIMEDIA P. LTD.",
+                         decision_date=dt.date(1999, 1, 1)),
+}  # fmt: skip
+
+
+def test_case_names_resolve_by_name_after_string(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: NAMES_TEXT}, NAMES_CITED)
+
+    cite(conn, data_home=home)
+
+    assert [(r[0], r[11], r[2], r[3], r[4]) for r in _citations(conn)] == [
+        ("Ram Singh v. State of Punjab", "Ram Singh v. State of Punjab", "1990_1_10_20", "name", 1),
+        # The only match was decided after the Citing Judgment: Unresolved.
+        ("Mohan Lal v. Union of India", "Mohan Lal v. Union of India", None, None, None),
+        # Two titles match: an Ambiguous citation, never linked.
+        ("Sita Devi v. State of Bihar", "Sita Devi v. State of Bihar", None, None, 2),
+        ("Gopal Das v. Hari Ram", "Gopal Das v. Hari Ram", "1991_1_10_20", "name", 1),
+        # A string that matches nothing still links by the case name written before it.
+        ("[1990] 1 SCR 99", "Gopal Das v. Hari Ram", "1991_1_10_20", "name", 1),
+        # A later string of the same Parallel citation group takes the same case name.
+        ("AIR 1990 SC 5", "Gopal Das v. Hari Ram", "1991_1_10_20", "name", 1),
+        ("Antrix Corporation v. Devas Multimedia", "Antrix Corporation v. Devas Multimedia", "1999_1_10_20",
+         "name", 1),
+        # Resolved by `string` first, so it keeps that method.
+        ("[2013] 6 SCR 453", "Antrix Corporation v. Devas Multimedia", "2013_6_453_474", "string", 1),
+    ]  # fmt: skip
+
+
 OTHER = "2099_1_40_50"
 
 
-def _add_cleaned(conn, home: Path, path: str, text: str) -> None:
-    """One more cleaned Judgment, in the same Snapshot as the fixture."""
-    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM judgments WHERE path = %s", [CITING]).fetchone()
-    upsert_judgments(conn, [_judgment(path, snapshot_id)])
-    dest = raw_text_path(home, path)
-    dest.write_text(text, encoding="utf-8")
-    sha = hashlib.sha256(dest.read_bytes()).hexdigest()
-    save_raw_text(conn, Extracted(path, sha, TextQuality.BORN_DIGITAL, 1, 0, dest), snapshot_id)
-    clean_texts(conn, data_home=home)
+def _with_other(conn, tmp_path, text: str) -> Path:
+    """The fixture corpus plus OTHER, a third cleaned Judgment with the given text."""
+    return _corpus(
+        conn, tmp_path, {CITING: TEXT, BROKEN: TEXT, OTHER: text}, CITED,
+        own={CITING: dict(case_id="2099 INSC 7")},
+    )  # fmt: skip
 
 
-def test_a_standalone_scc_string_resolves_by_crosswalk_from_a_chain_in_another_judgment(conn, home):
+def test_a_standalone_scc_string_resolves_by_crosswalk_from_a_chain_in_another_judgment(conn, tmp_path):
     # CITING chains `(1996) 4 SCC 208 : 1996 (3) SCR 532`; OTHER cites the SCC string alone.
-    _add_cleaned(conn, home, OTHER, "C v. D\nJUDGMENT\n1. As held in (1996) 4 SCC 208, the appeal fails.\n")
+    home = _with_other(conn, tmp_path, "JUDGMENT\n1. As held in (1996) 4 SCC 208, the appeal fails.\n")
 
     report = cite(conn, data_home=home)
 
-    assert [(r[0], r[2], r[3], r[4]) for r in _citations(conn, OTHER)] == [
+    assert [(r[0], r[2], r[3], r[4]) for r in _citations(conn, OTHER, strings_only=True)] == [
         ("(1996) 4 SCC 208", "1996_3_532_540", "crosswalk", 1),
     ]
     # In its own chain the string keeps `parallel`: `crosswalk` is tried only after `parallel`.
@@ -184,10 +232,10 @@ def test_a_standalone_scc_string_resolves_by_crosswalk_from_a_chain_in_another_j
     assert report.counts["crosswalk"] == 1
 
 
-def test_a_string_that_two_chains_map_to_different_judgments_is_dropped_and_counted(conn, home):
-    _add_cleaned(
-        conn, home, OTHER,
-        "C v. D\nJUDGMENT\n1. See (2001) 1 SCC 10 : [2013] 6 SCR 453, and (2001) 1 SCC 10 = 1963 SCR 1."
+def test_a_string_that_two_chains_map_to_different_judgments_is_dropped_and_counted(conn, tmp_path):
+    home = _with_other(
+        conn, tmp_path,
+        "JUDGMENT\n1. See (2001) 1 SCC 10 : [2013] 6 SCR 453, and (2001) 1 SCC 10 = 1963 SCR 1."
         "\n2. Later (2001) 1 SCC 10 alone.\n",
     )  # fmt: skip
 
@@ -195,7 +243,8 @@ def test_a_string_that_two_chains_map_to_different_judgments_is_dropped_and_coun
 
     assert conn.execute("SELECT canon FROM crosswalk ORDER BY canon").fetchall() == [("[1996] 4 SCC 208",)]
     assert report.counts["crosswalk_dropped"] == 1
-    assert [(r[0], r[3]) for r in _citations(conn, OTHER) if r[6] == 2] == [("(2001) 1 SCC 10", None)]
+    rows = _citations(conn, OTHER, strings_only=True)
+    assert [(r[0], r[3]) for r in rows if r[6] == 2] == [("(2001) 1 SCC 10", None)]
 
 
 def test_each_run_rebuilds_the_crosswalk_in_full(conn, home):

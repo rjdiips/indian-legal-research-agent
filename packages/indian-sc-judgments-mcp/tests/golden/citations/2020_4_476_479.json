@@ -13,6 +13,25 @@
     "volume": 2,
     "page": 329,
     "group": 1,
+    "case_name": null,
+    "cited_paragraph": null,
+    "cited_author": null
+  },
+  {
+    "raw": "State of Punjab v. Raghubir Chand Sharma and Anr.",
+    "start": 6825,
+    "end": 6874,
+    "opinion": 1,
+    "paragraph": 8,
+    "category": "unknown",
+    "reporter": null,
+    "canon": null,
+    "year": null,
+    "supp": false,
+    "volume": null,
+    "page": null,
+    "group": null,
+    "case_name": "State of Punjab v. Raghubir Chand Sharma and Anr.",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -30,6 +49,7 @@
     "volume": 9,
     "page": 266,
     "group": 2,
+    "case_name": "Punjab v. Raghubir Chand Sharma and Anr",
     "cited_paragraph": null,
     "cited_author": null
   }

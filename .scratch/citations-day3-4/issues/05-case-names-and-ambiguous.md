@@ -6,11 +6,11 @@ Port the name detection and party normalisation from `legal_rules.py` (`detect_n
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A golden Judgment gives its "X v. Y" Citations, and each citation string has the case name written before it.
-- [ ] In the Postgres test, a name that matches one title resolves by `name`.
-- [ ] A name whose only match was decided after the Citing Judgment stays Unresolved.
-- [ ] A name that matches two titles is an Ambiguous citation with candidate count 2 and no Cited Judgment.
-- [ ] A Citation that resolves by an earlier method keeps that method.
-- [ ] Tests come first, at both seams.
+- [x] A golden Judgment gives its "X v. Y" Citations, and each citation string has the case name written before it.
+- [x] In the Postgres test, a name that matches one title resolves by `name`.
+- [x] A name whose only match was decided after the Citing Judgment stays Unresolved.
+- [x] A name that matches two titles is an Ambiguous citation with candidate count 2 and no Cited Judgment.
+- [x] A Citation that resolves by an earlier method keeps that method.
+- [x] Tests come first, at both seams.
