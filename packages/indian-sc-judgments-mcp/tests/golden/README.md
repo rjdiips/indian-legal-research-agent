@@ -39,3 +39,16 @@ Known misses in the expected files: the running title `UNION OF INDIA & ORS. v. 
 in `2019_18_990_994` is read as a case name (ticket 05 own-title rule); "Justice KS Puttaswamy (9J)
 (supra)" and "Private Limited’s case (supra)" (from "Virgo Industries (Eng.) Private Limited")
 match no earlier case.
+
+Ticket 08 adds pattern Treatments. Expected Treatment sentences are in `treatments/<path>.json`,
+checked by hand. New raw texts from the real corpus (all `born_digital` except `2015_12_190_201`,
+`ocr`): `2018_6_683_687` (true `overruled`: "we overrule ... MSP Infrastructures Ltd. (supra)"),
+`2015_12_190_201` (negated: "was not overruled"), `2022_2_120_125` (overruled objections),
+`2021_7_528_531` (third case: "has been expressly overruled by this Court in"), `2018_12_885_894`
+(`multi_case`: two High Court cases "are overruled"), `2018_14_1230_1235` (`followed`: "We follow"),
+`2019_3_529_534` (`distinguished`: "is distinguishable on facts") and `2020_1_120_124` (`doubted`:
+"refer the issue ... to a larger Bench"). Known misses: "MSP Infrastructures Ltd. (supra)" links to
+no earlier Citation (the earlier name says "Infrastructure"), so the `overruled` sentence reaches no
+Resolved Citation; `2015_12_190_201` gives one unlinked `distinguished` sentence from a quoted
+definition ("is distinguishable from the one ..."); in `2018_12_885_894` "Murugan" inside
+"M. Siluvai Murugan @ Murugan (supra)" is read as a Short name.

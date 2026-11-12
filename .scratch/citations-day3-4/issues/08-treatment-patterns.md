@@ -6,18 +6,18 @@ Port the treatment hits, sentence finding and negation rules from `legal_rules.p
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A new migration adds the `treatments` table with the spec's columns, including the Treatment sentence offsets.
-- [ ] Golden tests cover:
+- [x] A new migration adds the `treatments` table with the spec's columns, including the Treatment sentence offsets.
+- [x] Golden tests cover:
   - one true `overruled` sentence;
   - one negated "not overruled";
   - one overruled objection or plea;
   - one third-case sentence ("X was overruled in Y");
   - one `multi_case` sentence;
   - one sentence for each of `followed`, `distinguished` and `doubted`.
-- [ ] Distinct cases are counted after Supra and Short name linking, so "A … A (supra)" is one case.
-- [ ] `Para N` table rows and exact repeated sentences in one Judgment are excluded.
-- [ ] In the Postgres test, every Resolved Citation has exactly one Treatment row with `source: pattern` and the extractor version. Unresolved Citations have none.
-- [ ] A rerun rebuilds the Treatments with the Citations.
-- [ ] Tests come first, at both seams.
+- [x] Distinct cases are counted after Supra and Short name linking, so "A … A (supra)" is one case.
+- [x] `Para N` table rows and exact repeated sentences in one Judgment are excluded.
+- [x] In the Postgres test, every Resolved Citation has exactly one Treatment row with `source: pattern` and the extractor version. Unresolved Citations have none.
+- [x] A rerun rebuilds the Treatments with the Citations.
+- [x] Tests come first, at both seams.
