@@ -8,7 +8,9 @@ Postgres 17 with pgvector holds everything the app stores: corpus (Snapshots, Ju
 
 Corpus text is the one exception (spec decision 7): raw text, cleaned text and offset maps are files on disk under `DATA_DIR`, one per Judgment. Postgres holds their metadata, paragraph offsets and text hashes, not the text.
 
-The package's `corpus/` code stays storage-agnostic: it produces plain Python records and iterators, and only `legal_agent` writes them to Postgres.
+Package code may use Postgres directly. Publishing the MCP server is very low priority, so we don't keep a storage-agnostic layer for it. Pure text parsing (one Judgment's text in, records out) stays free of the database, so golden tests can run on committed texts with no Postgres.
+
+Amended 2026-11-12: this paragraph first said the package's `corpus/` code stays storage-agnostic and only `legal_agent` writes to Postgres. The Day 1–2 corpus code still works that way and is not refactored. From Days 3–4 on, a feature's SQL lives with its logic in the package, and `legal_agent` only wires it into the CLI.
 
 ## Considered options
 

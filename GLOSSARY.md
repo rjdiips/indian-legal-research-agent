@@ -35,3 +35,49 @@ _Avoid_: Separate judgment, concurrence (for the whole unit)
 **Pinpoint paragraph**:
 A numbered paragraph of a Judgment's cleaned text, the unit a citation or quote points to. It is identified by its Opinion and its number, because paragraph numbers can restart in each Opinion.
 _Avoid_: Passage number, para ref
+
+## Citations
+
+**Citation**:
+One mention, inside a Judgment's text, of another court decision. A full citation string, a case name, a Short name and a Supra mention are each a separate Citation, even when they point to the same decision. Each Citation has a place: its Opinion, its Pinpoint paragraph and its position in the cleaned text.
+_Avoid_: Reference, cite, link
+
+**Citing Judgment**:
+The Judgment whose text contains a Citation.
+
+**Cited Judgment**:
+The Judgment a Citation points to, once it is Resolved.
+
+**Resolution**:
+Linking a Citation to exactly one Cited Judgment in the corpus metadata. A Citation is Resolved or Unresolved; there is no partial link. The resolution method records how the link was made.
+_Avoid_: Matching, lookup
+
+**Ambiguous citation**:
+An Unresolved Citation that matches more than one Judgment. It is never linked to any of them.
+
+**Citation category**:
+The kind of court a Citation points to: `supreme_court`, `high_court`, `foreign` or `unknown`. Only `supreme_court` Citations can be Resolved, because the corpus holds only Supreme Court Judgments.
+_Avoid_: Citation type
+
+**Supra mention**:
+A Citation that names a case and adds "(supra)", meaning "cited above in this Judgment", for example "Ram Singh (supra)". It is Resolved only to a case cited earlier in the same Judgment.
+_Avoid_: Back-reference
+
+**Short name**:
+A Citation that names a case by a shortened name only, without "(supra)", for example "Kesavananda". Like a Supra mention, it is Resolved only to a case cited earlier in the same Judgment.
+_Avoid_: Nickname, popular name
+
+**Parallel citation**:
+Two or more citation strings for the same decision in different law reports, written together and joined by `:` or `=`, for example "(1973) 4 SCC 225 : AIR 1973 SC 1461". Each string is its own Citation.
+
+**Generic party**:
+A party name shared by too many cases to identify one, such as "State of Punjab", "Union of India" or "Commissioner of Income Tax". A Generic party is never used as a Short name.
+
+## Treatment
+
+**Treatment**:
+What a Citing Judgment itself does with a Cited Judgment, given as one label: `followed`, `distinguished`, `doubted`, `overruled` or `neutral`. A sentence that only reports what some other case did ("X was overruled in Y") is not a Treatment of X by the Citing Judgment.
+_Avoid_: Citation type, history
+
+**Treatment sentence**:
+The sentence in the Citing Judgment that gives a Treatment its label. A `neutral` Treatment has none.
