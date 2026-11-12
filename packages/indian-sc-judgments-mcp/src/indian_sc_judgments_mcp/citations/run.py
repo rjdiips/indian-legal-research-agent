@@ -47,6 +47,7 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     ).fetchall()
     report = CiteReport(counts={})
     tally: Counter[str] = Counter()
+    sentences: list[list[int]] = []  # the Citation ids inside each Treatment sentence that holds one
     for path, case_id, title, sha256, snapshot_id in todo:
         try:
             parsed = _parse(conn, data_home, path, case_id, title, sha256)
@@ -57,9 +58,9 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
             tally["judgments"] += 1
             tally["citations"] += len(parsed.citations)
             tally["treatment_sentences"] += len(parsed.treatments)
-            tally["treatment_sentences_linked"] += sum(bool(t.citations) for t in parsed.treatments)
             tally["multi_case"] += sum(t.label == "multi_case" for t in parsed.treatments)
-        _save(conn, path, snapshot_id, parsed)
+        ids = _save(conn, path, snapshot_id, parsed)
+        sentences += ([ids[i] for i in t.citations] for t in parsed.treatments if t.citations)
     resolve_by_string(conn)
     resolve_by_parallel(conn)
     crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
@@ -71,24 +72,18 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
         "DELETE FROM treatments t USING citations c"
         " WHERE t.citation_id = c.id AND c.cited_path IS NULL AND t.source = 'pattern'"
     )
-    (resolved,) = conn.execute("SELECT count(*) FROM citations WHERE cited_path IS NOT NULL").fetchone()
-    labels = dict(
-        conn.execute("SELECT label, count(*) FROM treatments WHERE source = 'pattern' GROUP BY label")
-    )
+    resolved = {i for (i,) in conn.execute("SELECT id FROM citations WHERE cited_path IS NOT NULL")}
     report.counts = {
         "judgments": tally["judgments"],
         "errors": len(report.errors),
         "citations": tally["citations"],
-        "resolved": resolved,
+        "resolved": len(resolved),
         "crosswalk": crosswalk,
         "crosswalk_dropped": dropped,
-        **{
-            label: labels.get(label, 0)
-            for label in ("followed", "distinguished", "doubted", "overruled", "neutral")
-        },
         "multi_case": tally["multi_case"],
         "treatment_sentences": tally["treatment_sentences"],
-        "treatment_sentences_linked": tally["treatment_sentences_linked"],
+        # Linked: the sentence holds a Resolved Citation, so it names a Cited Judgment.
+        "treatment_sentences_linked": sum(any(i in resolved for i in ids) for ids in sentences),
     }
     return report
 
@@ -118,8 +113,9 @@ def _parse(
     return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id, title=title)
 
 
-def _save(conn: psycopg.Connection, path: str, snapshot_id: str, parsed: Parsed) -> None:
-    """Replace the Judgment's Citations and their pattern Treatments (which go with them)."""
+def _save(conn: psycopg.Connection, path: str, snapshot_id: str, parsed: Parsed) -> list[int]:
+    """Replace the Judgment's Citations and their pattern Treatments (which go with them). Returns the
+    new Citation ids in the order of `parsed.citations`."""
     citations, labelled = parsed.citations, by_citation(parsed.treatments)
     rows = [
         (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
@@ -149,3 +145,4 @@ def _save(conn: psycopg.Connection, path: str, snapshot_id: str, parsed: Parsed)
                 " VALUES (%s, %s, 'pattern', %s, %s, %s)",
                 treatments,
             )
+    return ids

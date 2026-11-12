@@ -1,10 +1,12 @@
 """The Resolution report (Day 3) and the Treatment report (Day 4) of a `cite` run (spec citations-day3-4).
 
-`write_report` writes `<reports_dir>/citations-<snapshot_id[:12]>.md` from the `citations` and
-`crosswalk` tables, over the Citations stamped with that Snapshot. Parse errors and dropped crosswalk
-conflicts are not stored, so they come from the run's `CiteReport`. `write_treatment_report` writes
-`<reports_dir>/treatments-<snapshot_id[:12]>.md`; Treatment sentence counts are not stored either, so
-they also come from `CiteReport`. The reports have no timestamps, so a rerun gives the same files.
+Both reports have one scope: the whole `cite` run, that is every Judgment with cleaned text and every
+Citation, Treatment and crosswalk entry stored after it, whatever Snapshot the cleaned text came from.
+The Snapshot only names the file and the heading. `write_report` writes
+`<reports_dir>/citations-<snapshot_id[:12]>.md` and `write_treatment_report` writes
+`<reports_dir>/treatments-<snapshot_id[:12]>.md`. Counts come from SQL, except what is not stored:
+Judgments parsed, parse errors, dropped crosswalk conflicts and Treatment sentence counts come from the
+run's `CiteReport`. The reports have no timestamps, so a rerun gives the same files.
 """
 
 from __future__ import annotations
@@ -13,10 +15,9 @@ from pathlib import Path
 
 import psycopg
 
-from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
+from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION, LABELS, METHODS
 from indian_sc_judgments_mcp.citations.run import CiteReport
 
-METHODS = ("string", "parallel", "crosswalk", "name", "supra", "short_name")
 _LISTED = 50  # parse errors listed by path before truncating
 # Supra mentions and Short names carry no string and no case name; their name is only in `raw`.
 _MENTION = "reporter IS NULL AND case_name IS NULL"
@@ -26,35 +27,31 @@ _DECADE = "coalesce((extract(decade FROM j.decision_date) * 10)::int || 's', 'no
 def write_report(
     conn: psycopg.Connection, cited: CiteReport, reports_dir: Path, snapshot_id: str | None = None
 ) -> Path:
-    """Report on Snapshot `snapshot_id`, or the latest one (by first fetch time)."""
+    """Report on the whole run; the file is named by `snapshot_id`, or the latest Snapshot."""
     snapshot_id = snapshot_id or _latest(conn)
 
     def rows(sql: str) -> list[tuple]:
-        return conn.execute(sql, {"s": snapshot_id}).fetchall()
+        return conn.execute(sql).fetchall()
 
     total, resolved, ambiguous = rows(
-        "SELECT count(*), count(cited_path), count(*) FILTER (WHERE candidates > 1)"
-        " FROM citations WHERE snapshot_id = %(s)s"
+        "SELECT count(*), count(cited_path), count(*) FILTER (WHERE candidates > 1) FROM citations"
     )[0]
     (crosswalk,) = rows("SELECT count(*) FROM crosswalk")[0]
-    by_category = rows(
-        "SELECT category, count(*), count(cited_path) FROM citations WHERE snapshot_id = %(s)s"
-        " GROUP BY 1 ORDER BY 1"
-    )
+    by_category = rows("SELECT category, count(*), count(cited_path) FROM citations GROUP BY 1 ORDER BY 1")
     sc_total = next((n for c, n, _ in by_category if c == "supreme_court"), 0)
     methods = {
         m: (sc, n)
         for m, sc, n in rows(
             "SELECT method, count(*) FILTER (WHERE category = 'supreme_court'), count(*)"
-            " FROM citations WHERE snapshot_id = %(s)s GROUP BY 1"
+            " FROM citations GROUP BY 1"
         )
     }
     errors = sorted(cited.errors.items())
     lines = [
         f"# Citation Resolution: Snapshot `{snapshot_id}`",
         "",
-        f"Extractor version `{EXTRACTOR_VERSION}`. Citations of the Judgments cleaned under this Snapshot,"
-        " resolved against all Judgments in the metadata.",
+        f"Extractor version `{EXTRACTOR_VERSION}`. {_scope(conn)} Citations are resolved against all"
+        " Judgments in the metadata.",
         "",
         "Known limit: a `string` match can be wrong when OCR damaged the string. The data gate found"
         " 5 of 373 string matches wrong against the case name written with them. No correction is applied.",
@@ -73,7 +70,8 @@ def write_report(
         "",
         "## Resolution rate by Citation category",
         "",
-        "Case names, Supra mentions and Short names have no string, so their category is `unknown`.",
+        "The `supreme_court` rate covers citation strings only. Case names, Supra mentions and Short"
+        " names have no string, so their category is `unknown`, even when they name a Supreme Court case.",
         "",
         "| Category | Citations | Resolved | Rate |",
         "|---|---|---|---|",
@@ -107,7 +105,7 @@ def write_report(
                 " count(c.cited_path) FILTER (WHERE c.category = 'supreme_court'),"
                 " count(*), count(c.cited_path)"
                 " FROM citations c JOIN judgments j ON j.path = c.citing_path"
-                " WHERE c.snapshot_id = %(s)s GROUP BY 1 ORDER BY 1"
+                " GROUP BY 1 ORDER BY 1"
             )
         ),
         "",
@@ -118,8 +116,8 @@ def write_report(
         *(
             f"| {kind} | {n} | {_pct(n, total)} | {r} |"
             for kind, n, r in rows(
-                "SELECT CASE WHEN raw ILIKE '%%supra%%' THEN 'Supra mention' ELSE 'Short name' END,"
-                f" count(*), count(cited_path) FROM citations WHERE snapshot_id = %(s)s AND {_MENTION}"
+                "SELECT CASE WHEN raw ILIKE '%supra%' THEN 'Supra mention' ELSE 'Short name' END,"
+                f" count(*), count(cited_path) FROM citations WHERE {_MENTION}"
                 " GROUP BY 1 ORDER BY 1 DESC"
             )
         ),
@@ -139,12 +137,12 @@ def write_report(
 def write_treatment_report(
     conn: psycopg.Connection, cited: CiteReport, reports_dir: Path, snapshot_id: str | None = None
 ) -> Path:
-    """Report the pattern Treatments of the run on Snapshot `snapshot_id`, or the latest one."""
+    """Report the pattern Treatments of the whole run; the file is named by `snapshot_id`, or the latest."""
     snapshot_id = snapshot_id or _latest(conn)
+    labels = dict(conn.execute("SELECT label, count(*) FROM treatments WHERE source = 'pattern' GROUP BY 1"))
     (overruled,) = conn.execute(
         "SELECT count(DISTINCT c.cited_path) FROM treatments t JOIN citations c ON c.id = t.citation_id"
-        " WHERE t.label = 'overruled' AND t.source = 'pattern' AND c.snapshot_id = %s",
-        [snapshot_id],
+        " WHERE t.label = 'overruled' AND t.source = 'pattern'"
     ).fetchone()
     n = cited.counts
     sentences, linked = n["treatment_sentences"], n["treatment_sentences_linked"]
@@ -155,20 +153,20 @@ def write_treatment_report(
         " in the Citing Judgment's own sentences, with no model. This report does not measure their"
         " precision. Only the Day 8 audit measures it.",
         "",
+        _scope(conn),
+        "",
         "## Treatments of Resolved Citations",
         "",
         "Each Resolved Citation has one pattern Treatment. `neutral` means no Treatment sentence.",
         "",
         "| Label | Citations |",
         "|---|---|",
-        *(
-            f"| {label} | {n[label]} |"
-            for label in ("followed", "distinguished", "doubted", "overruled", "neutral")
-        ),
+        *(f"| {label} | {labels.get(label, 0)} |" for label in LABELS),
         "",
         "## Treatment sentences",
         "",
-        "A sentence is linked when it names a case. A `multi_case` sentence names two or more distinct"
+        "A sentence is linked when it holds a Resolved Citation, so it names a Cited Judgment. A"
+        " `multi_case` sentence names two or more distinct"
         " cases, so it gives no label.",
         "",
         "| | Count |",
@@ -183,6 +181,21 @@ def write_treatment_report(
     out = reports_dir / f"treatments-{snapshot_id[:12]}.md"
     out.write_text("\n".join(lines))
     return out
+
+
+def _scope(conn: psycopg.Connection) -> str:
+    """The reports' scope, with the Snapshots the cleaned text came from."""
+    snapshots = ", ".join(
+        f"`{s}`"
+        for (s,) in conn.execute(
+            "SELECT s.snapshot_id FROM snapshots s WHERE EXISTS"
+            " (SELECT FROM citations c WHERE c.snapshot_id = s.snapshot_id) ORDER BY s.fetched_at"
+        )
+    )
+    return (
+        "Scope: the whole `cite` run, that is every Judgment with cleaned text and all their Citations,"
+        f" from cleaned text of Snapshot(s) {snapshots or 'none'}."
+    )
 
 
 def _latest(conn: psycopg.Connection) -> str:

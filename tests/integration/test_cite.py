@@ -248,6 +248,62 @@ def test_a_string_that_two_chains_map_to_different_judgments_is_dropped_and_coun
     assert [(r[0], r[3]) for r in rows if r[6] == 2] == [("(2001) 1 SCC 10", None)]
 
 
+def _newer_snapshot(conn, path: str) -> str:
+    """Move `path` to a Snapshot fetched a day later, whose id sorts first, and return its id."""
+    newer = "0" * 64  # only the fetch time makes it the newest
+    conn.execute(
+        "INSERT INTO snapshots (snapshot_id, fetched_at, manifest)"
+        " VALUES (%s, now() + interval '1 day', '{}')",
+        [newer],
+    )
+    conn.execute("UPDATE judgments SET clean_snapshot_id = %s WHERE path = %s", [newer, path])
+    return newer
+
+
+def test_a_crosswalk_entry_takes_the_newest_snapshot_by_fetch_time(conn, home):
+    newer = _newer_snapshot(conn, BROKEN)  # BROKEN holds the same chain as CITING
+
+    cite(conn, data_home=home)
+
+    assert conn.execute("SELECT snapshot_id FROM crosswalk").fetchall() == [(newer,)]
+
+
+def test_an_insc_string_resolves_against_an_nc_display_written_with_spaces(conn, tmp_path):
+    cited = {"2022_9_200_220": dict(citation="[2022] 9 S.C.R. 200", case_id="", nc_display="2022 INSC 900")}
+    home = _corpus(
+        conn, tmp_path, {CITING: "JUDGMENT\n1. As held in 2022 INSC 900, the appeal fails.\n"}, cited
+    )
+
+    cite(conn, data_home=home)
+
+    assert [(r[0], r[2], r[3], r[4]) for r in _citations(conn)] == [
+        ("2022 INSC 900", "2022_9_200_220", "string", 1),
+    ]
+
+
+def test_a_string_ambiguous_by_string_resolves_by_its_case_name(conn, tmp_path):
+    cited = {
+        "1964_1_831_840": dict(citation="[1964] 1 S.C.R. 831", title="KESAV RAO versus MOHAN DAS",
+                               decision_date=dt.date(1964, 1, 1)),
+        "1964_3_831_850": dict(citation="[1964] 3 S.C.R. 831", title="GOPAL DAS versus HARI RAM",
+                               decision_date=dt.date(1964, 2, 1)),
+    }  # fmt: skip
+    home = _corpus(
+        conn,
+        tmp_path,
+        {CITING: "JUDGMENT\n1. In Kesav Rao v. Mohan Das [1964] SCR 831 it was held.\n"},
+        cited,
+    )
+
+    cite(conn, data_home=home)
+
+    # Two Judgments match the string, one matches the name: linked by `name`, and one candidate now.
+    assert [(r[0], r[2], r[3], r[4]) for r in _citations(conn)] == [
+        ("Kesav Rao v. Mohan Das", "1964_1_831_840", "name", 1),
+        ("[1964] SCR 831", "1964_1_831_840", "name", 1),
+    ]
+
+
 def test_each_run_rebuilds_the_crosswalk_in_full(conn, home):
     cite(conn, data_home=home)
     conn.execute(
@@ -377,10 +433,6 @@ def test_every_resolved_citation_gets_exactly_one_pattern_treatment(conn, tmp_pa
         # Two distinct cases in one sentence: a `multi_case` candidate, so no label.
         ("Antrix Corporation (supra)", "neutral", "pattern", None, EXTRACTOR_VERSION, None, None),
     ]  # the Pricol Citations are Unresolved: they get no Treatment, though one has a `followed` sentence
-    labels = ("overruled", "followed", "distinguished", "doubted", "neutral")
-    assert {k: report.counts[k] for k in labels} == {
-        "overruled": 1, "followed": 0, "distinguished": 0, "doubted": 0, "neutral": 2,
-    }  # fmt: skip
     assert (report.counts["multi_case"], report.counts["treatment_sentences"]) == (1, 3)
 
 
@@ -421,8 +473,28 @@ def test_the_treatment_report_counts_labels_linked_sentences_and_overruled_judgm
         "| neutral | 2 |",
         "| multi_case sentences | 1 |",
         "| Treatment sentences | 5 |",
-        "| Linked to a case | 4 (80.0%) |",
+        "| Linked to a case | 3 (60.0%) |",  # paragraph 4 holds only the Unresolved Pricol mention
         "| Cited Judgments with an `overruled` Treatment | 1 |",
     ]:
         assert row in report, row
     assert "silver labels" in report and "Day 8 audit" in report
+
+
+def test_both_reports_cover_every_citation_of_the_run_whatever_its_snapshot(conn, tmp_path):
+    other = TREATMENT_TEXT.replace("[2013] 6 SCR 453", "1963 SCR 1")
+    cited = {p: CITED[p] for p in ("2013_6_453_474", "1963_2_1_20")}
+    home = _corpus(conn, tmp_path / "home", {CITING: TREATMENT_TEXT, OTHER: other}, cited)
+    (older,) = conn.execute("SELECT snapshot_id FROM snapshots").fetchone()
+    newer = _newer_snapshot(conn, OTHER)
+    cited_run = cite(conn, data_home=home)
+
+    resolution = write_report(conn, cited_run, tmp_path / "reports").read_text()
+    treatment = write_treatment_report(conn, cited_run, tmp_path / "reports").read_text()
+
+    (total,) = conn.execute("SELECT count(*) FROM citations").fetchone()
+    assert f"| Citations | {total} |" in resolution
+    assert "| Judgments parsed | 2 |" in resolution
+    for report in (resolution, treatment):
+        assert f"`{older}`" in report and f"`{newer}`" in report
+    for row in ["| overruled | 2 |", "| Cited Judgments with an `overruled` Treatment | 2 |"]:
+        assert row in treatment, row

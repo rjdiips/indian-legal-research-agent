@@ -16,6 +16,9 @@ from indian_sc_judgments_mcp.corpus.parse import Paragraph
 
 # PRD §5 signal words, with the verb forms (`we overrule`, `we follow`) the gate missed. Not `doubt`,
 # `follows` or `following`: mostly other senses (`no doubt`, `it follows that`, `the following`).
+# Forms of listed signals, not new signals: `affirm`/`affirms`/`affirming` of "affirmed", `rely on` of
+# "relied upon", `distinguishable` of "distinguished", and `refer(red) ... larger Bench(es)` of
+# "referred to a larger Bench".
 _SIGNALS = {
     "overruled": r"\bover-?\s?rul(?:e|es|ed|ing)\b|\bno longer good law\b",
     "doubted": r"\bdoubt(?:ed|ing)\b|\brefer(?:s|red|ring)?\b[^.;]{0,80}?\blarger\s+Bench(?:es)?\b",
@@ -52,6 +55,8 @@ _PLEA_BEFORE = re.compile(
 _PLEA_AFTER = re.compile(rf"\s+(?:\w+\s+){{0,2}}{_PLEA}\b", re.I)
 # Editorial text inside the body: a `Case Law Reference` row (`[2013] 6 SCR 453 relied on para 4`) and a
 # dashed label (`(2020) 8 SCC 129 – followed.`). Headnotes lie outside the paragraphs.
+# Why: the rows are spec story 37 ("as in the gate"); the dashed label is the editor's, not the Court's,
+# act (ADR-0004), and PRD §5 makes such headnote labels a separate signal (ticket 11).
 _ROW_BEFORE = re.compile(r"\d\s*$")
 _ROW_AFTER = re.compile(r"\s*Paras?\b", re.I)
 _DASH_BEFORE = re.compile(r"[-–—]\s*$")
@@ -106,7 +111,8 @@ def _editorial(text: str, m: re.Match) -> bool:
 
 
 def _quoted(text: str, s: int) -> bool:
-    """The offset is inside a quotation opened earlier in its paragraph."""
+    """The offset is inside a quotation opened earlier in its paragraph. Quoted words are another
+    court's or a party's, not the Citing Judgment's own act (ADR-0004)."""
     line = text[text.rfind("\n", 0, s) + 1 : s]
     return line.count("“") > line.count("”") or line.count('"') % 2 == 1
 

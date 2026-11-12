@@ -74,17 +74,18 @@ _COMMON = set(
 )
 
 
-def _distinctive(word: str, text: str) -> bool:
+def _distinctive(word: str, words: set[str]) -> bool:
     """A word that can stand for its party: capitalised, four letters or more, not a common word, and
-    never written in lower case in the Judgment (so no English word that starts a sentence)."""
+    never written in lower case in the Judgment (so no English word that starts a sentence). `words`
+    holds the Judgment's words as written."""
     return (
         bool(re.fullmatch(r"[A-Z][a-z]{3,}", word))
         and word.lower() not in _COMMON
-        and not re.search(rf"\b{word.lower()}\b", text)
+        and word.lower() not in words
     )
 
 
-def _short_names(case_name: str, text: str) -> list[str]:
+def _short_names(case_name: str, words: set[str]) -> list[str]:
     """The parties as written, except Generic parties, and the leading words of each party that start
     and end with a distinctive word: `Kesavananda` and `Kesavananda Bharati` for
     `Kesavananda Bharati Sripadagalvaru`."""
@@ -94,9 +95,9 @@ def _short_names(case_name: str, text: str) -> list[str]:
         if not norm_party(side) or is_generic(side):
             continue
         out.append(side)
-        words = side.split()
-        if _distinctive(words[0], text):
-            out += [" ".join(words[:k]) for k in range(1, len(words)) if _distinctive(words[k - 1], text)]
+        parts = side.split()
+        if _distinctive(parts[0], words):
+            out += [" ".join(parts[:k]) for k in range(1, len(parts)) if _distinctive(parts[k - 1], words)]
     return out
 
 
@@ -105,7 +106,10 @@ def link_mentions(text: str, citations: list[Citation], place: Callable[[int, in
     `place` gives a span's raw text, offsets, Opinion and paragraph."""
     taken = [(c.start, c.end) for c in citations]
     keyed = [(i, c, key) for i, c in enumerate(citations) if c.case_name and (key := name_key(c.case_name))]
-    names = {key: _short_names(c.case_name, text) for _, c, key in reversed(keyed)}  # from the first Citation
+    written = set(re.findall(r"\w+", text))  # once per Judgment, for `_distinctive`
+    names = {
+        key: _short_names(c.case_name, written) for _, c, key in reversed(keyed)
+    }  # from the first Citation
     first = {key: i for i, _, key in reversed(keyed)}
     first_string = {key: i for i, c, key in reversed(keyed) if c.reporter}
 

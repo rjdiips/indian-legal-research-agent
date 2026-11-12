@@ -20,11 +20,14 @@ WITH scr AS (
     SELECT path, m[1]::int AS year, m[2] IS NOT NULL AS supp, m[3]::int AS volume, m[4]::int AS page
     FROM judgments, regexp_match(citation, '^\[(\d{4})\]\s*(SUPP\.\s*)?(\d+)?\s*S\.C\.R\.\s*(\d+)') AS m
     WHERE m IS NOT NULL
+), insc AS (
+    -- One key per neutral citation in case_id or nc_display, so the join below is an equality (hashable).
+    SELECT path, upper(replace(k, ' ', '')) AS k FROM judgments, unnest(ARRAY[case_id, nc_display]) AS k
+    WHERE k <> ''
 ), found AS (
-    -- INSC: the neutral citation, spaces ignored, against case_id or nc_display.
+    -- INSC: the neutral citation, spaces ignored and case folded on both sides.
     SELECT c.id, j.path, 1 AS tier
-    FROM citations c JOIN judgments j
-      ON upper(replace(c.canon, ' ', '')) IN (upper(replace(j.case_id, ' ', '')), upper(j.nc_display))
+    FROM citations c JOIN insc j ON j.k = upper(replace(c.canon, ' ', ''))
     WHERE c.reporter = 'INSC' AND c.method IS NULL AND j.path <> c.citing_path
     UNION ALL
     -- SCR with a volume: year, Supp, volume and page. A Supp string matching no Supp volume is

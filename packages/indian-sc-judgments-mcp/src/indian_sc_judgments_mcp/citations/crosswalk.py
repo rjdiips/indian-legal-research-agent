@@ -9,14 +9,16 @@ from __future__ import annotations
 
 import psycopg
 
-# Rows are keyed on `canon`. The Snapshot is the newest one among the agreeing groups' Citations.
+# Rows are keyed on `canon`. The Snapshot is the newest one (by fetch time) among the agreeing
+# groups' Citations; a Snapshot id is a hash, so its order means nothing.
 _BUILD = """
 WITH seen AS (
-    SELECT canon, count(DISTINCT cited_path) AS judgments, min(cited_path) AS path,
-           count(DISTINCT (citing_path, parallel_group)) AS chains, max(snapshot_id) AS snapshot_id
-    FROM citations
-    WHERE method = 'parallel' AND reporter IN ('SCC', 'AIR') AND category = 'supreme_court'
-    GROUP BY canon
+    SELECT c.canon, count(DISTINCT c.cited_path) AS judgments, min(c.cited_path) AS path,
+           count(DISTINCT (c.citing_path, c.parallel_group)) AS chains,
+           (array_agg(c.snapshot_id ORDER BY s.fetched_at DESC, c.snapshot_id))[1] AS snapshot_id
+    FROM citations c JOIN snapshots s ON s.snapshot_id = c.snapshot_id
+    WHERE c.method = 'parallel' AND c.reporter IN ('SCC', 'AIR') AND c.category = 'supreme_court'
+    GROUP BY c.canon
 ), kept AS (
     INSERT INTO crosswalk (canon, path, chains, snapshot_id)
     SELECT canon, path, chains, snapshot_id FROM seen WHERE judgments = 1

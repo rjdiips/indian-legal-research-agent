@@ -90,7 +90,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser(
         "cite",
         help="find, save and resolve the Citations of every cleaned Judgment, then write the Resolution"
-        " report to reports/ (rerun-safe)",
+        " report and the Treatment report to reports/ (rerun-safe)",
     )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     commands.add_parser(
