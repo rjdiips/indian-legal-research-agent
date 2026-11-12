@@ -153,3 +153,64 @@ def test_a_rerun_gives_identical_rows(conn, home):
     cite(conn, data_home=home)
 
     assert (_citations(conn), _citations(conn, BROKEN)) == first
+
+
+OTHER = "2099_1_40_50"
+
+
+def _add_cleaned(conn, home: Path, path: str, text: str) -> None:
+    """One more cleaned Judgment, in the same Snapshot as the fixture."""
+    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM judgments WHERE path = %s", [CITING]).fetchone()
+    upsert_judgments(conn, [_judgment(path, snapshot_id)])
+    dest = raw_text_path(home, path)
+    dest.write_text(text, encoding="utf-8")
+    sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+    save_raw_text(conn, Extracted(path, sha, TextQuality.BORN_DIGITAL, 1, 0, dest), snapshot_id)
+    clean_texts(conn, data_home=home)
+
+
+def test_a_standalone_scc_string_resolves_by_crosswalk_from_a_chain_in_another_judgment(conn, home):
+    # CITING chains `(1996) 4 SCC 208 : 1996 (3) SCR 532`; OTHER cites the SCC string alone.
+    _add_cleaned(conn, home, OTHER, "C v. D\nJUDGMENT\n1. As held in (1996) 4 SCC 208, the appeal fails.\n")
+
+    report = cite(conn, data_home=home)
+
+    assert [(r[0], r[2], r[3], r[4]) for r in _citations(conn, OTHER)] == [
+        ("(1996) 4 SCC 208", "1996_3_532_540", "crosswalk", 1),
+    ]
+    # In its own chain the string keeps `parallel`: `crosswalk` is tried only after `parallel`.
+    chained = [(r[0], r[2], r[3]) for r in _citations(conn)]
+    assert ("(1996) 4 SCC 208", "1996_3_532_540", "parallel") in chained
+    assert report.counts["crosswalk"] == 1
+
+
+def test_a_string_that_two_chains_map_to_different_judgments_is_dropped_and_counted(conn, home):
+    _add_cleaned(
+        conn, home, OTHER,
+        "C v. D\nJUDGMENT\n1. See (2001) 1 SCC 10 : [2013] 6 SCR 453, and (2001) 1 SCC 10 = 1963 SCR 1."
+        "\n2. Later (2001) 1 SCC 10 alone.\n",
+    )  # fmt: skip
+
+    report = cite(conn, data_home=home)
+
+    assert conn.execute("SELECT canon FROM crosswalk ORDER BY canon").fetchall() == [("[1996] 4 SCC 208",)]
+    assert report.counts["crosswalk_dropped"] == 1
+    assert [(r[0], r[3]) for r in _citations(conn, OTHER) if r[6] == 2] == [("(2001) 1 SCC 10", None)]
+
+
+def test_each_run_rebuilds_the_crosswalk_in_full(conn, home):
+    cite(conn, data_home=home)
+    conn.execute(
+        "INSERT INTO crosswalk SELECT '[1990] 1 SCC 1', path, 1, snapshot_id FROM judgments WHERE path = %s",
+        [CITING],
+    )
+
+    cite(conn, data_home=home)
+
+    (snapshot_id,) = conn.execute(
+        "SELECT clean_snapshot_id FROM judgments WHERE path = %s", [CITING]
+    ).fetchone()
+    # The chain is in CITING and in BROKEN, which holds the same text: two chains agree.
+    assert conn.execute("SELECT * FROM crosswalk").fetchall() == [
+        ("[1996] 4 SCC 208", "1996_3_532_540", 2, snapshot_id),
+    ]

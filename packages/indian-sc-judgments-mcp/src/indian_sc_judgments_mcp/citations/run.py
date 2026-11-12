@@ -16,6 +16,7 @@ from pathlib import Path
 import psycopg
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
+from indian_sc_judgments_mcp.citations.crosswalk import build_crosswalk, resolve_by_crosswalk
 from indian_sc_judgments_mcp.citations.extract import Citation, parse_judgment
 from indian_sc_judgments_mcp.citations.resolve import resolve_by_parallel, resolve_by_string
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
@@ -55,12 +56,16 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
         _save(conn, path, snapshot_id, citations)
     resolve_by_string(conn)
     resolve_by_parallel(conn)
+    crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
+    resolve_by_crosswalk(conn)
     (resolved,) = conn.execute("SELECT count(*) FROM citations WHERE cited_path IS NOT NULL").fetchone()
     report.counts = {
         "judgments": tally["judgments"],
         "errors": len(report.errors),
         "citations": tally["citations"],
         "resolved": resolved,
+        "crosswalk": crosswalk,
+        "crosswalk_dropped": dropped,
     }
     return report
 

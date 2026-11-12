@@ -6,11 +6,11 @@ This step needs the whole corpus, so it runs after `parallel` for all Judgments 
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A new migration adds the `crosswalk` table (string, Judgment, number of chains that agree, Snapshot).
-- [ ] In the Postgres test, an SCC string seen in a chain in Judgment A resolves by `crosswalk` when it stands alone in Judgment B.
-- [ ] A string that two chains map to different Judgments is not in the crosswalk. The run records the dropped count.
-- [ ] Each run rebuilds the crosswalk in full.
-- [ ] `crosswalk` is tried only after `string` and `parallel`.
-- [ ] Tests come first, at the Postgres seam.
+- [x] A new migration adds the `crosswalk` table (string, Judgment, number of chains that agree, Snapshot).
+- [x] In the Postgres test, an SCC string seen in a chain in Judgment A resolves by `crosswalk` when it stands alone in Judgment B.
+- [x] A string that two chains map to different Judgments is not in the crosswalk. The run records the dropped count.
+- [x] Each run rebuilds the crosswalk in full.
+- [x] `crosswalk` is tried only after `string` and `parallel`.
+- [x] Tests come first, at the Postgres seam.
