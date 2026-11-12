@@ -24,3 +24,5 @@ Real run on 2026-11-12, `legal-agent cite`, extractor version `citations-5`, Sna
 - These are pattern-only silver labels. The Day 8 audit measures their precision.
 - The Resolution report from this run is the same as the committed one, so a rerun gives the same result.
 - Run time: 1 h 40 min. A rerun was slow because `citations.refers_to` had no index: each deleted Citation scanned the whole table. Migration `0010_citations_refers_to_index.sql` adds the index.
+
+Rerun on 2026-11-12 after the code review fixes (`d2f88d6`), extractor version `citations-6`. Run time: 16 min. The label counts, `multi_case` count and distinct `overruled` count are the same as above. "Linked to a case" now counts only sentences that hold a Resolved Citation: 678 of 4,673 (14.5%), not 1,185 (25.4%).

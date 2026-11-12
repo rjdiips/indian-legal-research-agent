@@ -26,3 +26,5 @@ Real run on 2026-11-12, `legal-agent cite`, extractor version `citations-5`, Sna
 - Crosswalk: 14,443 entries, 215 conflicts dropped.
 - Ambiguous citations: 35,842 (mentions 25,573, case names 8,083, strings 2,186).
 - Odd, not fixed: OCR-damaged AIR court codes (`AIR 1963 SC J 760`) and `AIR 2025 Supreme Court 913` get `high_court`. 13 `high_court` strings resolve by `parallel` this way.
+
+Rerun on 2026-11-12 after the code review fixes (`d2f88d6`), extractor version `citations-6`. Run time: 16 min. The counts are the same as above: the INSC space fix and the crosswalk Snapshot fix added no Resolutions in this corpus. The report now states its scope and that the `supreme_court` rate covers citation strings only.
