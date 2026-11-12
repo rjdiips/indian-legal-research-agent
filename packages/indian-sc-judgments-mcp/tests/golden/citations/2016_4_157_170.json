@@ -11,7 +11,8 @@
   "year": 1996,
   "supp": false,
   "volume": 3,
-  "page": 532
+  "page": 532,
+  "case_name": "Laxmikant and Or.1. v. Satyawan and Ors"
  },
  {
   "raw": "2006 (7) Suppl. SCR 868",
@@ -25,7 +26,23 @@
   "year": 2006,
   "supp": true,
   "volume": 7,
-  "page": 868
+  "page": 868,
+  "case_name": null
+ },
+ {
+  "raw": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
+  "start": 6178,
+  "end": 6247,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma"
  },
  {
   "raw": "2013 (6) SCR 199",
@@ -39,7 +56,23 @@
   "year": 2013,
   "supp": false,
   "volume": 6,
-  "page": 199
+  "page": 199,
+  "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma"
+ },
+ {
+  "raw": "Tata Cellular v. Union of India",
+  "start": 6297,
+  "end": 6328,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Tata Cellular v. Union of India"
  },
  {
   "raw": "1994 (2) Suppl. SCR 122",
@@ -53,7 +86,23 @@
   "year": 1994,
   "supp": true,
   "volume": 2,
-  "page": 122
+  "page": 122,
+  "case_name": "Tata Cellular v. Union of India"
+ },
+ {
+  "raw": "Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Am",
+  "start": 6379,
+  "end": 6444,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Am"
  },
  {
   "raw": "2005\n(3) SCR 666",
@@ -67,7 +116,23 @@
   "year": 2005,
   "supp": false,
   "volume": 3,
-  "page": 666
+  "page": 666,
+  "case_name": null
+ },
+ {
+  "raw": "Laxmikant and Ors. v. Satyawan and Ors.",
+  "start": 6483,
+  "end": 6522,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Laxmikant and Ors. v. Satyawan and Ors."
  },
  {
   "raw": "1996 (3) SCR 532",
@@ -81,7 +146,8 @@
   "year": 1996,
   "supp": false,
   "volume": 3,
-  "page": 532
+  "page": 532,
+  "case_name": "Laxmikant and Ors. v. Satyawan and Ors"
  },
  {
   "raw": "1996 (3) SCR 532",
@@ -95,7 +161,8 @@
   "year": 1996,
   "supp": false,
   "volume": 3,
-  "page": 532
+  "page": 532,
+  "case_name": null
  },
  {
   "raw": "2006 (7) Suppl. SCR 868",
@@ -109,7 +176,8 @@
   "year": 2006,
   "supp": true,
   "volume": 7,
-  "page": 868
+  "page": 868,
+  "case_name": null
  },
  {
   "raw": "1994 (2) Suppl. SCR122",
@@ -123,6 +191,82 @@
   "year": 1994,
   "supp": true,
   "volume": 2,
-  "page": 122
+  "page": 122,
+  "case_name": null
+ },
+ {
+  "raw": "Laxmikant and Ors. v. Satyawan and Ors.",
+  "start": 18338,
+  "end": 18377,
+  "opinion": 1,
+  "paragraph": 12,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Laxmikant and Ors. v. Satyawan and Ors."
+ },
+ {
+  "raw": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
+  "start": 18476,
+  "end": 18545,
+  "opinion": 1,
+  "paragraph": 12,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma"
+ },
+ {
+  "raw": "Tata Cellular v. Union of India",
+  "start": 25964,
+  "end": 25995,
+  "opinion": 1,
+  "paragraph": 19,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Tata Cellular v. Union of India"
+ },
+ {
+  "raw": "Master Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Anr.",
+  "start": 27049,
+  "end": 27123,
+  "opinion": 1,
+  "paragraph": 20,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Master Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Anr."
+ },
+ {
+  "raw": "Laxmikant and Ors. v. Satymvan and Ors.",
+  "start": 28451,
+  "end": 28490,
+  "opinion": 1,
+  "paragraph": 20,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Laxmikant and Ors. v. Satymvan and Ors."
  }
 ]

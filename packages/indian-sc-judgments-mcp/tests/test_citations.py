@@ -15,14 +15,23 @@ GOLDEN = Path(__file__).parent / "golden"
 EXPECTED = GOLDEN / "citations"
 
 
-def parse(text: str):
+def parse(text: str, **own):
     paras = paragraphs(text)
-    return parse_judgment(text, opinions(text, paras), paras).citations
+    return parse_judgment(text, opinions(text, paras), paras, **own).citations
+
+
+# Metadata titles of the golden Judgments.
+TITLES = {
+    "2014_14_185_186": "MD. JAMILUDIN NASIR  versus STATE OF WEST BENGAL",
+    "2016_4_157_170": "STATE OF JHARKHAND & ORS. versus M/S CWE-SOMA CONSORTIUM",
+    "2017_7_348_348": "POORAN CHANDRA JOSHI & ORS. versus BISWAN CHANDRA HARRIS (DEAD) BY L.RS.",
+    "2023_4_585_595": "JOSEPH SHINE versus UNION OF INDIA",
+}
 
 
 def parse_golden(path: str):
     text = clean_text((GOLDEN / f"{path}.txt").read_text(encoding="utf-8"), path=path).text
-    return text, parse(text)
+    return text, parse(text, title=TITLES[path])
 
 
 HAND_WRITTEN = (
@@ -34,7 +43,7 @@ HAND_WRITTEN = (
 
 
 def test_scr_and_insc_strings_become_supreme_court_citations_with_their_place():
-    cites = parse(HAND_WRITTEN)
+    cites = [c for c in parse(HAND_WRITTEN) if c.reporter]
 
     assert [(c.raw, c.paragraph, c.opinion, c.category) for c in cites] == [
         ("[2013] 6 SCR 453", 1, 1, "supreme_court"),
@@ -45,7 +54,7 @@ def test_scr_and_insc_strings_become_supreme_court_citations_with_their_place():
 
 
 def test_each_citation_carries_the_parts_resolution_matches_on():
-    cites = parse(HAND_WRITTEN)
+    cites = [c for c in parse(HAND_WRITTEN) if c.reporter]
 
     assert [(c.reporter, c.year, c.supp, c.volume, c.page) for c in cites] == [
         ("SCR", 2013, False, 6, 453),
@@ -78,6 +87,31 @@ def test_scr_and_insc_forms_parse_to_one_canonical_string(raw, canon):
     (cite,) = parse(f"See {raw} for this.")
 
     assert (cite.raw, cite.canon) == (raw, canon)
+
+
+NAMES = (
+    "JOSEPH SHINE v. UNION OF INDIA\nThe Judgment of the Court was delivered by X, J.\n"
+    "1. In Joseph Shine v. Union of India [2018] 11 SCR 765 the Court ruled.\n"
+    "2. See also Tata Cellular v. Union of India, which is older, and 2022 INSC 853.\n"
+    "3. JOSEPH SHINE v. UNION OF INDIA [K. M. JOSEPH, J.] is a running title.\n"
+    "4. It was cited in Ram Lal v. Shyam Lal\n5. [2000] 1 SCR 1 is cited alone.\n"
+)
+
+
+def test_case_names_are_citations_and_each_string_carries_the_name_before_it():
+    # The own title in capitals (cause title, running title in paragraph 3) is not a Citation; the
+    # cited case with the same parties, written in ordinary case, is.
+    cites = parse(NAMES, title="JOSEPH SHINE versus UNION OF INDIA")
+
+    assert [(c.raw, c.reporter, c.case_name, c.paragraph) for c in cites] == [
+        ("Joseph Shine v. Union of India", None, "Joseph Shine v. Union of India", 1),
+        ("[2018] 11 SCR 765", "SCR", "Joseph Shine v. Union of India", 1),
+        ("Tata Cellular v. Union of India", None, "Tata Cellular v. Union of India", 2),
+        ("2022 INSC 853", "INSC", None, 2),  # a name with text after it is not "before" the string
+        ("Ram Lal v. Shyam Lal", None, "Ram Lal v. Shyam Lal", 4),
+        ("[2000] 1 SCR 1", "SCR", None, 5),  # the name before a string is in the same paragraph
+    ]
+    assert all(NAMES[c.start : c.end] == c.raw for c in cites)
 
 
 GOLDENS = ["2014_14_185_186", "2016_4_157_170", "2017_7_348_348", "2023_4_585_595"]

@@ -47,33 +47,40 @@ def _judgment(path: str, snapshot_id: str, **values) -> Judgment:
          "cnr", "disposal_nature", "court", "available_languages", "nc_display", "scraped_at"],
     )  # fmt: skip
     return Judgment(
-        path=path, decision_date=dt.date(2000, 1, 1), reporter_year=2099,
-        snapshot_id=snapshot_id, source_uri="fixture", **{**fields, **values},
+        path=path, reporter_year=2099, snapshot_id=snapshot_id, source_uri="fixture",
+        **{**fields, "decision_date": dt.date(2000, 1, 1), **values},
     )  # fmt: skip
+
+
+def _corpus(conn, home: Path, texts: dict[str, str], cited: dict[str, dict]) -> Path:
+    """Cleaned Judgments with the given texts, and the cited cases' metadata (no text)."""
+    migrate(conn, MIGRATIONS_DIR)
+    snapshot = Snapshot.from_listing([])
+    save_snapshot(conn, snapshot, {})
+    judgments = [_judgment(p, snapshot.snapshot_id, **v) for p, v in cited.items()]
+    upsert_judgments(conn, [*judgments, *(_judgment(p, snapshot.snapshot_id) for p in texts)])
+    for path, text in texts.items():
+        dest = raw_text_path(home, path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
+        sha = hashlib.sha256(dest.read_bytes()).hexdigest()
+        save_raw_text(conn, Extracted(path, sha, TextQuality.BORN_DIGITAL, 1, 0, dest), snapshot.snapshot_id)
+    clean_texts(conn, data_home=home)
+    return home
 
 
 @pytest.fixture
 def home(conn, tmp_path) -> Path:
     """Two cleaned Judgments (one whose cleaned file is later broken) and the cited cases' metadata."""
-    migrate(conn, MIGRATIONS_DIR)
-    snapshot = Snapshot.from_listing([])
-    save_snapshot(conn, snapshot, {})
-    judgments = [_judgment(p, snapshot.snapshot_id, **v) for p, v in CITED.items()]
-    upsert_judgments(conn, [*judgments, *(_judgment(p, snapshot.snapshot_id) for p in (CITING, BROKEN))])
-    for path in (CITING, BROKEN):
-        dest = raw_text_path(tmp_path, path)
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(TEXT, encoding="utf-8")
-        sha = hashlib.sha256(dest.read_bytes()).hexdigest()
-        save_raw_text(conn, Extracted(path, sha, TextQuality.BORN_DIGITAL, 1, 0, dest), snapshot.snapshot_id)
-    clean_texts(conn, data_home=tmp_path)
-    return tmp_path
+    return _corpus(conn, tmp_path, {CITING: TEXT, BROKEN: TEXT}, CITED)
 
 
-def _citations(conn, path=CITING):
+def _citations(conn, path=CITING, *, strings_only=False):
     return conn.execute(
         "SELECT raw, category, cited_path, method, candidates, opinion, paragraph, char_start, char_end,"
-        " snapshot_id, extractor_version FROM citations WHERE citing_path = %s ORDER BY char_start",
+        " snapshot_id, extractor_version, case_name FROM citations WHERE citing_path = %s"
+        + (" AND reporter IS NOT NULL" if strings_only else "")
+        + " ORDER BY char_start",
         [path],
     ).fetchall()
 
@@ -81,7 +88,7 @@ def _citations(conn, path=CITING):
 def test_each_citation_is_saved_with_its_place_and_resolved_by_string(conn, home):
     cite(conn, data_home=home)
 
-    rows = _citations(conn)
+    rows = _citations(conn, strings_only=True)
     text = clean_text_path(home, CITING).read_text(encoding="utf-8")
     assert [(r[0], r[1], r[2], r[3], r[4], r[6]) for r in rows] == [
         ("[2013] 6 SCR 453", "supreme_court", "2013_6_453_474", "string", 1, 1),
@@ -111,7 +118,7 @@ def test_a_judgment_that_fails_to_parse_is_reported_and_skipped(conn, home):
     assert list(report.errors) == [BROKEN]
     assert "changed" in report.errors[BROKEN]
     assert _citations(conn, BROKEN) == []
-    assert len(_citations(conn)) == 6
+    assert len(_citations(conn, strings_only=True)) == 6
     assert report.counts["judgments"] == 1
 
 
@@ -122,3 +129,47 @@ def test_a_rerun_gives_identical_rows(conn, home):
     cite(conn, data_home=home)
 
     assert (_citations(conn), _citations(conn, BROKEN)) == first
+
+
+# The Citing Judgment is decided on 1 January 2000 (`_judgment`).
+NAMES_TEXT = (
+    "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+    "1. In Ram Singh v. State of Punjab the point was settled.\n"
+    "2. Mohan Lal v. Union of India came later.\n"
+    "3. Sita Devi v. State of Bihar is a name two cases share.\n"
+    "4. Gopal Das v. Hari Ram [1990] 1 SCR 99 is not reported in metadata under that string.\n"
+    "5. Antrix Corporation v. Devas Multimedia [2013] 6 SCR 453 resolves by its string.\n"
+)
+NAMES_CITED = {
+    "1990_1_10_20": dict(petitioner="RAM SINGH", respondent="STATE OF PUNJAB",
+                         decision_date=dt.date(1990, 1, 1)),
+    "2005_1_10_20": dict(title="MOHAN LAL versus UNION OF INDIA", decision_date=dt.date(2005, 1, 1)),
+    "1980_1_10_20": dict(title="SITA DEVI versus STATE OF BIHAR", decision_date=dt.date(1980, 1, 1)),
+    "1985_1_10_20": dict(title="SMT. SITA DEVI versus THE STATE OF BIHAR", decision_date=dt.date(1985, 1, 1)),
+    "1991_1_10_20": dict(title="GOPAL DAS versus HARI RAM & ORS.", decision_date=dt.date(1991, 1, 1)),
+    "2013_6_453_474": dict(citation="[2013] 6 S.C.R. 453", decision_date=dt.date(2013, 1, 1)),
+    # Same parties as the string's case name, but the string already resolved to another Judgment.
+    "1999_1_10_20": dict(title="ANTRIX CORPORATION LTD. versus DEVAS MULTIMEDIA P. LTD.",
+                         decision_date=dt.date(1999, 1, 1)),
+}  # fmt: skip
+
+
+def test_case_names_resolve_by_name_after_string(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: NAMES_TEXT}, NAMES_CITED)
+
+    cite(conn, data_home=home)
+
+    assert [(r[0], r[11], r[2], r[3], r[4]) for r in _citations(conn)] == [
+        ("Ram Singh v. State of Punjab", "Ram Singh v. State of Punjab", "1990_1_10_20", "name", 1),
+        # The only match was decided after the Citing Judgment: Unresolved.
+        ("Mohan Lal v. Union of India", "Mohan Lal v. Union of India", None, None, None),
+        # Two titles match: an Ambiguous citation, never linked.
+        ("Sita Devi v. State of Bihar", "Sita Devi v. State of Bihar", None, None, 2),
+        ("Gopal Das v. Hari Ram", "Gopal Das v. Hari Ram", "1991_1_10_20", "name", 1),
+        # A string that matches nothing still links by the case name written before it.
+        ("[1990] 1 SCR 99", "Gopal Das v. Hari Ram", "1991_1_10_20", "name", 1),
+        ("Antrix Corporation v. Devas Multimedia", "Antrix Corporation v. Devas Multimedia", "1999_1_10_20",
+         "name", 1),
+        # Resolved by `string` first, so it keeps that method.
+        ("[2013] 6 SCR 453", "Antrix Corporation v. Devas Multimedia", "2013_6_453_474", "string", 1),
+    ]  # fmt: skip

@@ -1,5 +1,20 @@
 [
  {
+  "raw": "Joseph Shine v. Union of India",
+  "start": 391,
+  "end": 421,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Joseph Shine v. Union of India"
+ },
+ {
   "raw": "[2018] 11 SCR 765",
   "start": 434,
   "end": 451,
@@ -11,7 +26,23 @@
   "year": 2018,
   "supp": false,
   "volume": 11,
-  "page": 765
+  "page": 765,
+  "case_name": "Joseph Shine v. Union of India"
+ },
+ {
+  "raw": "Joseph Shine v. Union of India",
+  "start": 1203,
+  "end": 1233,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Joseph Shine v. Union of India"
  },
  {
   "raw": "[2018] 11 SCR 765",
@@ -25,7 +56,38 @@
   "year": 2018,
   "supp": false,
   "volume": 11,
-  "page": 765
+  "page": 765,
+  "case_name": null
+ },
+ {
+  "raw": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others Miscellaneous Application",
+  "start": 1283,
+  "end": 1389,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others Miscellaneous Application"
+ },
+ {
+  "raw": "Delhi Administration v. Gurdip Singh Uban and Others",
+  "start": 1441,
+  "end": 1493,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Delhi Administration v. Gurdip Singh Uban and Others"
  },
  {
   "raw": "[2000] 2 Suppl. SCR 496",
@@ -39,7 +101,8 @@
   "year": 2000,
   "supp": true,
   "volume": 2,
-  "page": 496
+  "page": 496,
+  "case_name": null
  },
  {
   "raw": "[2018] 11 SCR 765",
@@ -53,7 +116,8 @@
   "year": 2018,
   "supp": false,
   "volume": 11,
-  "page": 765
+  "page": 765,
+  "case_name": null
  },
  {
   "raw": "[2000] 2 Suppl. SCR 496",
@@ -67,6 +131,82 @@
   "year": 2000,
   "supp": true,
   "volume": 2,
-  "page": 496
+  "page": 496,
+  "case_name": null
+ },
+ {
+  "raw": "Joseph Shine v. Union of India",
+  "start": 3502,
+  "end": 3532,
+  "opinion": 1,
+  "paragraph": 3,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Joseph Shine v. Union of India"
+ },
+ {
+  "raw": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others",
+  "start": 13300,
+  "end": 13380,
+  "opinion": 1,
+  "paragraph": 17,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others"
+ },
+ {
+  "raw": "Delhi Administration v. Gurdip Singh Uban and Others",
+  "start": 14036,
+  "end": 14088,
+  "opinion": 1,
+  "paragraph": 18,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Delhi Administration v. Gurdip Singh Uban and Others"
+ },
+ {
+  "raw": "Sone Lal v. State of U.P.",
+  "start": 16535,
+  "end": 16560,
+  "opinion": 1,
+  "paragraph": 18,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Sone Lal v. State of U.P."
+ },
+ {
+  "raw": "Joseph Shine v. Union of India",
+  "start": 21109,
+  "end": 21139,
+  "opinion": 1,
+  "paragraph": 24,
+  "category": "unknown",
+  "reporter": null,
+  "canon": null,
+  "year": null,
+  "supp": false,
+  "volume": null,
+  "page": null,
+  "case_name": "Joseph Shine v. Union of India"
  }
 ]

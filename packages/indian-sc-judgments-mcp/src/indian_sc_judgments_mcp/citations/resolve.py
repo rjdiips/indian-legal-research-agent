@@ -3,12 +3,15 @@
 Each method sets `cited_path` and `method` only when it finds exactly one Judgment. It records
 the number of Judgments found in `candidates`, so more than one marks an Ambiguous citation.
 Methods run over all Citations still Unresolved, against all Judgments in metadata, not only those
-with text. A Citation never resolves to its own Judgment.
+with text. A Citation never resolves to its own Judgment. The methods run in the order `string`,
+`parallel`, `crosswalk`, `name`; each one fills only Citations the earlier ones left Unresolved.
 """
 
 from __future__ import annotations
 
 import psycopg
+
+from indian_sc_judgments_mcp.citations.extract import name_key
 
 # Metadata `citation` is always `[YYYY] N S.C.R. P` or `[YYYY] SUPP. N S.C.R. P`.
 _RESOLVE_BY_STRING = r"""
@@ -51,3 +54,48 @@ WHERE c.id = b.id
 def resolve_by_string(conn: psycopg.Connection) -> None:
     """`string`: an SCR or INSC string matched exactly against metadata."""
     conn.execute(_RESOLVE_BY_STRING)
+
+
+# `name_keys` and `title_keys` are filled from Python, because party normalisation is Python.
+_RESOLVE_BY_NAME = """
+WITH best AS (
+    SELECT n.id, count(DISTINCT t.path) AS n, min(t.path) AS path
+    FROM name_keys n
+    JOIN citations c ON c.id = n.id
+    JOIN judgments citing ON citing.path = c.citing_path
+    JOIN title_keys t ON t.key = n.key AND t.path <> c.citing_path AND t.decided <= citing.decision_date
+    GROUP BY n.id
+)
+UPDATE citations c
+SET candidates = b.n,
+    cited_path = CASE WHEN b.n = 1 THEN b.path END,
+    method = CASE WHEN b.n = 1 THEN 'name' END
+FROM best b
+WHERE c.id = b.id
+"""
+
+
+def resolve_by_name(conn: psycopg.Connection) -> None:
+    """`name`: both parties of the case name match the parties of exactly one title (`name_key`),
+    decided on or before the Citing Judgment. A case name has no year, so all years are searched.
+    A Citation with no match keeps the candidate count an earlier method gave it."""
+    titles = conn.execute("SELECT path, petitioner, respondent, title, decision_date FROM judgments")
+    title_keys = [
+        (path, key, decided)
+        for path, petitioner, respondent, title, decided in titles
+        # As in the data gate: the parties, or the title split on `versus` when a party is empty.
+        if (key := name_key(f"{petitioner} v. {respondent}" if petitioner and respondent else title or ""))
+    ]
+    names = conn.execute("SELECT id, case_name FROM citations WHERE method IS NULL AND case_name IS NOT NULL")
+    name_keys = [(id_, key) for id_, name in names if (key := name_key(name))]
+    with conn.transaction():
+        conn.execute("CREATE TEMP TABLE title_keys (path text, key text, decided date) ON COMMIT DROP")
+        conn.execute("CREATE TEMP TABLE name_keys (id bigint, key text) ON COMMIT DROP")
+        with conn.cursor() as cur:
+            with cur.copy("COPY title_keys FROM STDIN") as copy:
+                for row in title_keys:
+                    copy.write_row(row)
+            with cur.copy("COPY name_keys FROM STDIN") as copy:
+                for row in name_keys:
+                    copy.write_row(row)
+        conn.execute(_RESOLVE_BY_NAME)
