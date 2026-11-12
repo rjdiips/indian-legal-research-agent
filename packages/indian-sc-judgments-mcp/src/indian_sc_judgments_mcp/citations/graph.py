@@ -83,7 +83,7 @@ def get_citations(
 @dataclass(frozen=True)
 class Treatment:
     label: str  # one of `citations.LABELS`
-    source: str  # pattern | decision_model | human
+    source: str  # pattern | headnote | decision_model | human
     sentence: str | None  # the Treatment sentence; None for `neutral`
     raw: str  # the Citation the Treatment belongs to, as written
 

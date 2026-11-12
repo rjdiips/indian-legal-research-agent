@@ -81,3 +81,7 @@ _Avoid_: Citation type, history
 
 **Treatment sentence**:
 The sentence in the Citing Judgment that gives a Treatment its label. A `neutral` Treatment has none.
+
+**Headnote label**:
+A label that the editor of the reporter writes after a list of cases ("– overruled") or in a `Case Law Reference` table. It uses the same labels as a Treatment. It is not the Citing Judgment's own act. `cite` stores it as a Treatment with `source: headnote`. The Treatment report shows it apart from the pattern labels. An appeal outcome ("affirmed", "set aside") is not a Headnote label.
+_Avoid_: editorial Treatment

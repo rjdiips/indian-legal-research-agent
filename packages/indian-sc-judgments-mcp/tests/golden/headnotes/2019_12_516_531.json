@@ -1,0 +1,158 @@
+[
+  {
+    "label": "overruled",
+    "start": 8779,
+    "end": 8790,
+    "text": "– overruled",
+    "cases": [
+      [
+        "HUDA v. Sunita",
+        "(2005) 2 SCC 479"
+      ]
+    ]
+  },
+  {
+    "label": "followed",
+    "start": 9083,
+    "end": 9093,
+    "text": "– followed",
+    "cases": [
+      [
+        "Madras v. Sri Lakshmindra Thirtha Swamiar of Sri Shirur Mutt",
+        "[1954] SCR 1005"
+      ],
+      [
+        "Kewal Krishan Puri and Anr. v. State of Punjab and Anr.",
+        "(1980) 1 SCC 416",
+        "[1979] 3 SCR 1217"
+      ]
+    ]
+  },
+  {
+    "label": "followed",
+    "start": 9266,
+    "end": 9277,
+    "text": "– relied on",
+    "cases": [
+      [
+        "Lucknow Development Authority v. M.K. Gupta",
+        "(1994) 1 SCC 243",
+        "[1993] 3 Suppl. SCR 615"
+      ],
+      [
+        "Ghaziabad Development Authority v. Balbir Singh",
+        "(2004) 5 SCC 65",
+        "[2004] 3 SCR 68"
+      ]
+    ]
+  },
+  {
+    "label": "neutral",
+    "start": 9544,
+    "end": 9557,
+    "text": "– referred to",
+    "cases": [
+      [
+        "(2018) 9 SCC 40"
+      ],
+      [
+        "Om Prakash v. Reliance General Insurance and Anr.",
+        "(2017) 9 SCC 724",
+        "[2017] 11 SCR 893"
+      ],
+      [
+        "Standard Chartered Bank Ltd. v. Dr. B. N. Raman",
+        "(2006) 5 SCC 727",
+        "[2006] 3 Suppl. SCR 558"
+      ]
+    ]
+  },
+  {
+    "label": "overruled",
+    "start": 9803,
+    "end": 9812,
+    "text": "overruled",
+    "cases": [
+      [
+        "(2005) 2 SCC 479"
+      ]
+    ]
+  },
+  {
+    "label": "followed",
+    "start": 9844,
+    "end": 9853,
+    "text": "relied on",
+    "cases": [
+      [
+        "[1993] 3 Suppl. SCR 615"
+      ]
+    ]
+  },
+  {
+    "label": "followed",
+    "start": 9877,
+    "end": 9886,
+    "text": "relied on",
+    "cases": [
+      [
+        "[2004] 3 SCR 68"
+      ]
+    ]
+  },
+  {
+    "label": "neutral",
+    "start": 9910,
+    "end": 9921,
+    "text": "referred to",
+    "cases": [
+      [
+        "(2018) 9 SCC 40"
+      ]
+    ]
+  },
+  {
+    "label": "neutral",
+    "start": 9947,
+    "end": 9958,
+    "text": "referred to",
+    "cases": [
+      [
+        "[2017] 11 SCR 893"
+      ]
+    ]
+  },
+  {
+    "label": "neutral",
+    "start": 9990,
+    "end": 10001,
+    "text": "referred to",
+    "cases": [
+      [
+        "[2006] 3 Suppl. SCR 558"
+      ]
+    ]
+  },
+  {
+    "label": "followed",
+    "start": 10026,
+    "end": 10034,
+    "text": "followed",
+    "cases": [
+      [
+        "[1954] SCR 1005"
+      ]
+    ]
+  },
+  {
+    "label": "followed",
+    "start": 10061,
+    "end": 10069,
+    "text": "followed",
+    "cases": [
+      [
+        "[1979] 3 SCR 1217"
+      ]
+    ]
+  }
+]

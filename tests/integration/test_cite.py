@@ -539,3 +539,88 @@ def test_one_worker_and_two_workers_give_identical_rows_and_reports(conn, tmp_pa
     assert one == two
     (citations, treatments), *_ = one
     assert any(r[-1] for r in citations) and treatments  # links and Treatments were compared
+
+
+HEADNOTE_TEXT = (
+    "JUDGMENT\n"  # with `A v. B` first, the next line is read as part of the title
+    "Antrix Corporation v. Devas Multimedia [2013] 6 SCR 453 – overruled.\n"
+    "Pricol Limited v. Johnson Controls (2014) 14 SCALE 74; 1963 SCR 1 - relied on.\n"
+    "Info Park v. Commissioner (2008) 4 KLT 782 - affirmed.\n"
+    "Case Law Reference [2013] 6 SCR 453 overruled Para 1\n"
+    "The Judgment of the Court was delivered by X, J.\n"
+    "1. We follow Antrix Corporation (supra).\n"
+    "2. In 1963 SCR 1 the point was settled.\n"
+)
+HEADNOTE_CITED = {p: CITED[p] for p in ("2013_6_453_474", "1963_2_1_20")}
+
+
+def _labelled(conn, home, source):
+    """(raw, label, version, label or sentence text) of each Treatment from `source`, in text order."""
+    text = clean_text_path(home, CITING).read_text(encoding="utf-8")
+    return [
+        (raw, label, version, text[start:end] if start is not None else None)
+        for raw, label, version, start, end in conn.execute(
+            "SELECT c.raw, t.label, t.version, t.char_start, t.char_end FROM treatments t"
+            " JOIN citations c ON c.id = t.citation_id WHERE t.source = %s ORDER BY c.char_start",
+            [source],
+        )
+    ]
+
+
+def test_each_headnote_label_is_one_headnote_treatment_of_each_resolved_case_in_its_list(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: HEADNOTE_TEXT}, HEADNOTE_CITED)
+
+    report = cite(conn, data_home=home)
+
+    assert _labelled(conn, home, "headnote") == [
+        # The case's first Resolved Citation: its name is Unresolved, its string resolves.
+        ("[2013] 6 SCR 453", "overruled", EXTRACTOR_VERSION, "– overruled"),
+        ("1963 SCR 1", "followed", EXTRACTOR_VERSION, "- relied on"),  # Pricol is Unresolved: no row
+        ("[2013] 6 SCR 453", "overruled", EXTRACTOR_VERSION, "overruled"),  # the table row
+    ]  # "– affirmed" is an appeal outcome: no label
+    # The headnote line gives a pattern `neutral`, never a pattern `overruled`.
+    assert [r[:2] for r in _labelled(conn, home, "pattern")] == [
+        ("[2013] 6 SCR 453", "neutral"),
+        ("1963 SCR 1", "neutral"),
+        ("[2013] 6 SCR 453", "neutral"),
+        ("Antrix Corporation (supra)", "followed"),
+        ("1963 SCR 1", "neutral"),
+    ]
+    assert (report.counts["headnote_unresolved"], report.counts["appeal_outcomes"]) == (1, 1)
+
+
+def test_a_rerun_rebuilds_the_headnote_treatments_with_the_citations(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: HEADNOTE_TEXT}, HEADNOTE_CITED)
+    cite(conn, data_home=home)
+    first = _rows(conn)
+
+    cite(conn, data_home=home)
+
+    assert _rows(conn) == first
+    assert len(_labelled(conn, home, "headnote")) == 3
+
+
+def test_the_treatment_report_has_a_separate_headnote_section(conn, tmp_path):
+    # OTHER has a headnote label, but its only case is Unresolved, so it has no headnote row.
+    unresolved = "JUDGMENT\nPricol Limited v. Johnson Controls (2014) 14 SCALE 74 – relied on.\n"
+    home = _corpus(conn, tmp_path / "home", {CITING: HEADNOTE_TEXT, OTHER: unresolved}, HEADNOTE_CITED)
+
+    report = write_treatment_report(conn, cite(conn, data_home=home), tmp_path / "reports").read_text()
+
+    pattern, headnote = report.split("## Headnote labels")
+    assert "| overruled | 0 |" in pattern  # headnote labels are not counted as pattern labels
+    for row in [
+        # Label, Treatments, (Citing, Cited) pairs: the list and the table label one case twice.
+        "| overruled | 2 | 1 |",
+        "| followed | 1 | 1 |",
+        "| distinguished | 0 | 0 |",
+        "| Judgments with a headnote label | 2 |",
+        "| Cited Judgments with a headnote `overruled` | 1 |",
+        "| Appeal outcomes, not labelled | 1 |",
+        "| Headnote cases with no Resolved Citation | 2 |",
+        # Agreement by pair. Columns: the pair's strongest pattern label, in `LABELS` order.
+        "| overruled | 1 | 0 | 0 | 0 | 0 |",  # Antrix: headnote `overruled`, the Court's own `followed`
+        "| followed | 0 | 0 | 0 | 0 | 1 |",  # 1963 SCR 1: no pattern label
+    ]:
+        assert row in headnote, row
+    assert "editorial silver labels" in headnote and "does not measure their precision" in headnote

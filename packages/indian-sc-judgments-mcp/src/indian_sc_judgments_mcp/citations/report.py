@@ -17,6 +17,10 @@ import psycopg
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION, LABELS, METHODS
 from indian_sc_judgments_mcp.citations.run import CiteReport
+from indian_sc_judgments_mcp.treatment.patterns import _SIGNALS
+
+# Strongest first: a pair's label is the strongest of its Treatments, as for a Citation in `by_citation`.
+_STRENGTH = [*_SIGNALS, "neutral"]
 
 _LISTED = 50  # parse errors listed by path before truncating
 # Supra mentions and Short names carry no string and no case name; their name is only in `raw`.
@@ -176,11 +180,75 @@ def write_treatment_report(
         f"| multi_case sentences | {n['multi_case']} |",
         f"| Cited Judgments with an `overruled` Treatment | {overruled} |",
         "",
+        *_headnote_section(conn, cited),
     ]
     reports_dir.mkdir(parents=True, exist_ok=True)
     out = reports_dir / f"treatments-{snapshot_id[:12]}.md"
     out.write_text("\n".join(lines))
     return out
+
+
+def _headnote_section(conn: psycopg.Connection, cited: CiteReport) -> list[str]:
+    """Headnote labels, apart from the pattern labels, and their agreement with them by pair."""
+    headnote_rows = "FROM treatments t JOIN citations c ON c.id = t.citation_id WHERE t.source = 'headnote'"
+    labels = {
+        label: (n, pairs)
+        for label, n, pairs in conn.execute(
+            "SELECT t.label, count(*), count(DISTINCT (c.citing_path, c.cited_path))"
+            f" {headnote_rows} GROUP BY 1"
+        )
+    }
+    (overruled,) = conn.execute(
+        f"SELECT count(DISTINCT c.cited_path) {headnote_rows} AND t.label = 'overruled'"
+    ).fetchone()
+    # The headnote and the body hold separate Citations of one case, so compare by (Citing, Cited) pair.
+    agree = {
+        (_STRENGTH[h - 1], _STRENGTH[p - 1]): n
+        for h, p, n in conn.execute(
+            "WITH pair AS (SELECT c.citing_path, c.cited_path, t.source,"
+            " min(array_position(%s, t.label)) AS rank"
+            " FROM treatments t JOIN citations c ON c.id = t.citation_id GROUP BY 1, 2, 3)"
+            " SELECT h.rank, p.rank, count(*) FROM pair h JOIN pair p USING (citing_path, cited_path)"
+            " WHERE h.source = 'headnote' AND p.source = 'pattern' GROUP BY 1, 2",
+            [_STRENGTH],
+        )
+    }
+    counts = cited.counts
+    return [
+        "## Headnote labels",
+        "",
+        "Headnote labels are editorial silver labels. The editor of the reporter wrote them after a list of"
+        ' cases ("– overruled") or in a `Case Law Reference` table. The Citing Judgment did not write them.'
+        " Thus this section keeps them apart from the pattern labels above."
+        " This report does not measure their precision.",
+        "",
+        "Each Resolved case in a label's list has one `headnote` Treatment. A list and a table can label one"
+        " case twice. Thus the table also counts distinct (Citing Judgment, Cited Judgment) pairs.",
+        "",
+        "| Label | Treatments | Pairs |",
+        "|---|---|---|",
+        *(f"| {label} | {n} | {pairs} |" for label in LABELS for n, pairs in [labels.get(label, (0, 0))]),
+        "",
+        "| | Count |",
+        "|---|---|",
+        f"| Judgments with a headnote label | {counts['headnote_judgments']} |",
+        f"| Cited Judgments with a headnote `overruled` | {overruled} |",
+        f"| Appeal outcomes, not labelled | {counts['appeal_outcomes']} |",
+        f"| Headnote cases with no Resolved Citation | {counts['headnote_unresolved']} |",
+        "",
+        'An appeal outcome ("affirmed", "reversed", "set aside", "modified") is about the decision under'
+        " appeal. It is not a Treatment of a precedent. Thus it gets no label.",
+        "",
+        "### Agreement with pattern labels",
+        "",
+        "Pairs with a headnote label. A pair's label is the strongest of its Treatments from that source"
+        f" ({', '.join(_STRENGTH)}).",
+        "",
+        "| Headnote label | " + " | ".join(f"pattern {p}" for p in LABELS) + " |",
+        "|---|" + "---|" * len(LABELS),
+        *(f"| {h} | " + " | ".join(str(agree.get((h, p), 0)) for p in LABELS) + " |" for h in LABELS),
+        "",
+    ]
 
 
 def _scope(conn: psycopg.Connection) -> str:

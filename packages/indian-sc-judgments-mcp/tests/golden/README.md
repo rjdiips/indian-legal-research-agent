@@ -52,3 +52,8 @@ no earlier Citation (the earlier name says "Infrastructure"), so the `overruled`
 Resolved Citation; `2015_12_190_201` gives one unlinked `distinguished` sentence from a quoted
 definition ("is distinguishable from the one ..."); in `2018_12_885_894` "Murugan" inside
 "M. Siluvai Murugan @ Murugan (supra)" is read as a Short name.
+
+`headnotes/<path>.json`: the expected headnote labels of a golden text (`test_headnotes.py`), checked by
+hand against the cleaned text. Ticket 11 adds `2019_12_516_531` (from the real corpus):
+"HUDA v. Sunita (2005) 2 SCC 479 – overruled.", three more dashed lists and a `Case Law Reference`
+table. The name before `(2018) 9 SCC 40` is not read as a Citation, so that case is the string alone.

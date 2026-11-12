@@ -1,8 +1,10 @@
 """The `cite` run: parse every cleaned Judgment, save its Citations, resolve them, then keep a pattern
-Treatment for each Resolved Citation.
+Treatment for each Resolved Citation and a `headnote` Treatment for each Resolved case of a headnote label.
 
 Worker processes parse the Judgments, in batches. One transaction deletes and reinserts the Citations
-and Treatments of each batch. So a failed run never leaves a Judgment half written. A rerun gives the
+and pattern Treatments of each batch. So a failed run never leaves a Judgment's Citations half written.
+`headnote` Treatments need the Resolutions, so one later transaction writes them. A run that fails before
+that step leaves no `headnote` Treatments. A rerun writes them again. A rerun gives the
 same rows (ids aside). The number of workers does not change the rows.
 A Judgment that fails to parse (its cleaned file missing or changed since clean-text) is recorded in
 the report, loses its old Citations and is skipped. Each row is stamped with the Snapshot its cleaned
@@ -19,7 +21,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from pathlib import Path
 
@@ -32,6 +34,7 @@ from indian_sc_judgments_mcp.citations.resolve import resolve_by_name, resolve_b
 from indian_sc_judgments_mcp.citations.short_names import resolve_by_link
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
+from indian_sc_judgments_mcp.treatment.headnotes import HeadnoteLabel
 from indian_sc_judgments_mcp.treatment.patterns import by_citation
 
 # The Citation columns `_save` writes, in its row order. `id` and `refers_to` come first: `_save`
@@ -82,6 +85,7 @@ def cite(conn: psycopg.Connection, *, data_home: Path, workers: int | None = Non
         ).fetchall()
     tally: Counter[str] = Counter()
     sentences: list[list[int]] = []  # the Citation ids inside each Treatment sentence that holds one
+    headnotes: list[HeadnoteLabel] = []  # with Citation ids in place of indexes
     # spawn: a worker starts clean, with no copy of this process's connection.
     pool = ProcessPoolExecutor(workers, mp_context=mp.get_context("spawn")) if workers > 1 else None
     try:
@@ -96,12 +100,14 @@ def cite(conn: psycopg.Connection, *, data_home: Path, workers: int | None = Non
             for (path, *_, snapshot_id), parsed in zip(batch, results, strict=True):
                 if isinstance(parsed, str):  # one bad Judgment must not stop the run
                     report.errors[path] = parsed
-                    parsed = Parsed([], [])
+                    parsed = Parsed([], [], [])
                 else:
                     tally["judgments"] += 1
                     tally["citations"] += len(parsed.citations)
                     tally["treatment_sentences"] += len(parsed.treatments)
                     tally["multi_case"] += sum(t.label == "multi_case" for t in parsed.treatments)
+                    tally["appeal_outcomes"] += sum(h.label is None for h in parsed.headnotes)
+                    tally["headnote_judgments"] += any(h.label for h in parsed.headnotes)
                 saved.append((path, snapshot_id, parsed))
             with clock("write"):
                 ids = _save(conn, saved)
@@ -110,6 +116,12 @@ def cite(conn: psycopg.Connection, *, data_home: Path, workers: int | None = Non
                 for own, (*_, parsed) in zip(ids, saved, strict=True)
                 for t in parsed.treatments
                 if t.citations
+            )
+            headnotes += (
+                replace(h, cases=tuple(tuple(own[i] for i in case) for case in h.cases))
+                for own, (*_, parsed) in zip(ids, saved, strict=True)
+                for h in parsed.headnotes
+                if h.label
             )
     finally:
         if pool:
@@ -130,6 +142,8 @@ def cite(conn: psycopg.Connection, *, data_home: Path, workers: int | None = Non
             " WHERE t.citation_id = c.id AND c.cited_path IS NULL AND t.source = 'pattern'"
         )
     resolved = {i for (i,) in conn.execute("SELECT id FROM citations WHERE cited_path IS NOT NULL")}
+    with clock("headnote_treatments"):
+        unresolved = _save_headnotes(conn, headnotes, resolved)
     report.counts = {
         "judgments": tally["judgments"],
         "errors": len(report.errors),
@@ -141,8 +155,32 @@ def cite(conn: psycopg.Connection, *, data_home: Path, workers: int | None = Non
         "treatment_sentences": tally["treatment_sentences"],
         # Linked: the sentence holds a Resolved Citation, so it names a Cited Judgment.
         "treatment_sentences_linked": sum(any(i in resolved for i in ids) for ids in sentences),
+        "headnote_unresolved": unresolved,
+        "appeal_outcomes": tally["appeal_outcomes"],
+        "headnote_judgments": tally["headnote_judgments"],
     }
     return report
+
+
+def _save_headnotes(conn: psycopg.Connection, headnotes: list[HeadnoteLabel], resolved: set[int]) -> int:
+    """Give each case of each headnote label one `headnote` Treatment, on the case's first Resolved
+    Citation. A case with no Resolved Citation gets no row. Returns the number of these cases.
+    The rows are deleted with their Citation (ON DELETE CASCADE). Thus a rerun rebuilds them."""
+    unresolved = 0
+    with (
+        conn.cursor() as cur,
+        conn.transaction(),
+        cur.copy(
+            "COPY treatments (citation_id, label, source, version, char_start, char_end) FROM STDIN"
+        ) as copy,
+    ):
+        for h in headnotes:
+            for case in h.cases:
+                if (first := next((i for i in case if i in resolved), None)) is None:
+                    unresolved += 1
+                else:
+                    copy.write_row((first, h.label, "headnote", EXTRACTOR_VERSION, h.start, h.end))
+    return unresolved
 
 
 @contextmanager

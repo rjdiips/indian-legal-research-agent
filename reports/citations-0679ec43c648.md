@@ -1,6 +1,6 @@
 # Citation Resolution: Snapshot `0679ec43c6482b24ebb127151e20229714be98220c790285770996fd2fad6e44`
 
-Extractor version `citations-6`. Scope: the whole `cite` run, that is every Judgment with cleaned text and all their Citations, from cleaned text of Snapshot(s) `0679ec43c6482b24ebb127151e20229714be98220c790285770996fd2fad6e44`. Citations are resolved against all Judgments in the metadata.
+Extractor version `citations-7`. Scope: the whole `cite` run, that is every Judgment with cleaned text and all their Citations, from cleaned text of Snapshot(s) `0679ec43c6482b24ebb127151e20229714be98220c790285770996fd2fad6e44`. Citations are resolved against all Judgments in the metadata.
 
 Known limit: a `string` match can be wrong when OCR damaged the string. The data gate found 5 of 373 string matches wrong against the case name written with them. No correction is applied.
 

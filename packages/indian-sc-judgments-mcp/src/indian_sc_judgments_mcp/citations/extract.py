@@ -21,6 +21,7 @@ from indian_sc_judgments_mcp.corpus.clean import _citation as _own_citation
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 
 if TYPE_CHECKING:
+    from indian_sc_judgments_mcp.treatment.headnotes import HeadnoteLabel
     from indian_sc_judgments_mcp.treatment.patterns import TreatmentSentence
 
 # Building blocks, verbatim from the gate except `SUP`, which also reads `SUPP.`, and `SC_C`,
@@ -81,6 +82,7 @@ class Citation:
 class Parsed:
     citations: list[Citation]
     treatments: list[TreatmentSentence]
+    headnotes: list[HeadnoteLabel]
 
 
 @dataclass(frozen=True)
@@ -477,9 +479,12 @@ def parse_judgment(
         )  # fmt: skip
         for s, e in names
     ]
-    # Both modules import this one.
+    # These modules import this one.
     from indian_sc_judgments_mcp.citations.short_names import link_mentions
+    from indian_sc_judgments_mcp.treatment.headnotes import headnote_labels
     from indian_sc_judgments_mcp.treatment.patterns import treatment_sentences
 
     citations = link_mentions(text, sorted(citations, key=lambda c: c.start), place)
-    return Parsed(citations, treatment_sentences(text, citations, paragraphs))
+    return Parsed(
+        citations, treatment_sentences(text, citations, paragraphs), headnote_labels(text, citations)
+    )
