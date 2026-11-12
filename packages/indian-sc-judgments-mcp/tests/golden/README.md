@@ -19,3 +19,15 @@ exactly as `corpus/raw_text.py` writes it. Named `<path>.txt`.
 against the cleaned text. Ticket 01 covers SCR and INSC strings in `2014_14_185_186`,
 `2016_4_157_170`, `2017_7_348_348` and `2023_4_585_595`. Two damaged strings in `2016_4_157_170`
 (`200.5 (3) SCR 666`, `11.)9_6 (3) SCR 532`) are not parsed yet.
+Ticket 02 adds every other reporter form and the cited paragraph and author. It adds
+`2015_2_37_50` (SCALE, `sec` for SCC), `2020_4_476_479` (JT), `2023_16_859_871` (AIR SC and High
+Court, ILR, SCC OnLine, `2022:INSC: 926`), `2025_4_2742_2752` (QB, AC) and `2023_16_1209_1524`
+(four Opinions, no citation strings). `2023_16_1209_1524_pages` gives strings in each Opinion.
+Not parsed: `(2000) s sec 151` (`2015_2_37_50`), `1997 (4) All ER 225` and `(1999 [4] All ER 449)`
+(`2023_16_1209_1524_pages`). `(2007) I SCC 4 77` (`2016_4_157_170`) is read as page 4.
+
+- `2020_4_476_479` (`born_digital`), `2023_16_859_871` (`born_digital`): ticket 02, raw text from the
+  real corpus.
+- `2023_16_1209_1524_pages` (`born_digital`, trimmed): ticket 02. The `2023_16_1209_1524` golden with
+  four raw pages put back whole (pages 200, 215, 269 and 309 of the PDF, one in each Opinion), so
+  each Opinion holds citation strings.

@@ -25,13 +25,20 @@ TITLES = {
     "2014_14_185_186": "MD. JAMILUDIN NASIR  versus STATE OF WEST BENGAL",
     "2016_4_157_170": "STATE OF JHARKHAND & ORS. versus M/S CWE-SOMA CONSORTIUM",
     "2017_7_348_348": "POORAN CHANDRA JOSHI & ORS. versus BISWAN CHANDRA HARRIS (DEAD) BY L.RS.",
+    "2015_2_37_50": "WALTER BAU AG, LEGAL SUCCESSOR, OF THE  ORIGINAL CONTRACTOR, DYCKERHOFF & WIDMANN AG"
+    " versus MUNICIPAL CORPORATION OF GREATER MUMBAI &  ANR.",
+    "2020_4_476_479": "UNION OF INDIA & ORS versus G RAMESH",
+    "2023_16_859_871": "M/S BHARAT PETROLEUM CORPORATION LTD. AND ANOTHER versus ATM CONSTRUCTIONS PVT. LTD.",
+    "2023_16_1209_1524": "SUPRIYO @ SUPRIYA CHAKRABORTY & ANR versus UNION OF INDIA",
+    "2023_16_1209_1524_pages": "SUPRIYO @ SUPRIYA CHAKRABORTY & ANR versus UNION OF INDIA",
     "2023_4_585_595": "JOSEPH SHINE versus UNION OF INDIA",
+    "2025_4_2742_2752": "NARESH KUMAR SINHA versus STATE OF BIHAR & ORS.",
 }
 
 
 def parse_golden(path: str):
     text = clean_text((GOLDEN / f"{path}.txt").read_text(encoding="utf-8"), path=path).text
-    return text, parse(text, title=TITLES[path])
+    return text, parse(text, path=path, title=TITLES[path])
 
 
 HAND_WRITTEN = (
@@ -89,12 +96,112 @@ def test_scr_and_insc_forms_parse_to_one_canonical_string(raw, canon):
     assert (cite.raw, cite.canon) == (raw, canon)
 
 
+@pytest.mark.parametrize(
+    ("raw", "canon", "category"),
+    [
+        ("(2014) 11 SCC 560", "[2014] 11 SCC 560", "supreme_court"),
+        ("(1996) 2 SCC (Cri) 1", "[1996] 2 SCC (Cri) 1", "supreme_court"),
+        ("2018 SCC OnLine SC 1921", "2018 SCC OnLine SC 1921", "supreme_court"),
+        ("2012 SCC OnLine Del 1", "2012 SCC OnLine Del 1", "high_court"),
+        ("AIR 1964 SC 1810", "AIR 1964 SC 1810", "supreme_court"),
+        ("AIR 1931 All 429", "AIR 1931 All 429", "high_court"),
+        ("2014 (14) SCALE 74", "(2014) 14 SCALE 74", "supreme_court"),
+        ("JT 2001 (9) SC 266", "JT 2001 (9) SC 266", "supreme_court"),
+        ("2002( 2 ) JT 329", "JT 2002 (2) SC 329", "supreme_court"),
+        ("ILR (1976) 1 P&H 120", "ILR 1976 1 P&H 120", "high_court"),
+        ("ILR 25 Cal 1", "ILR 25 Cal 1", "high_court"),
+        ("[1914] A. C. 615", "[1914] A.C. 615", "foreign"),
+        ("(1956) 1 QB 702", "[1956] 1 QB 702", "foreign"),
+        ("256 U.S. 135", "256 U.S. 135", "foreign"),
+        ("(1980) 125 ITR 331", "[1980] 125 ITR 331", "unknown"),
+        ("[1949] F.C.R. 262", "[1949] F.C.R. 262", "unknown"),
+    ],
+)
+def test_other_reporter_forms_parse_with_their_citation_category(raw, canon, category):
+    (cite,) = parse(f"See {raw} for this.")
+
+    assert (cite.raw, cite.canon, cite.category) == (raw, canon, category)
+
+
+@pytest.mark.parametrize(
+    ("raw", "canon"),
+    [
+        ("(2007) I SCC 477", "[2007] 1 SCC 477"),  # OCR: `I` for `1`
+        ("(2013) 4 sec 35", "[2013] 4 SCC 35"),  # OCR: `sec` for `SCC`, only between a volume and a page
+        ("(1999) 2 S.0.C. 10", "[1999] 2 SCC 10"),  # OCR: `0` for `C`
+        ("2022:INSC: 926", "2022 INSC 926"),  # colons for spaces
+        ("AIR 196l SC 1810", "AIR 1961 SC 1810"),  # OCR: `l` for `1` in the year
+    ],
+)
+def test_ocr_damage_in_other_forms_is_repaired(raw, canon):
+    (cite,) = parse(f"See {raw} for this.")
+
+    assert (cite.raw, cite.canon) == (raw, canon)
+
+
+def test_sec_alone_is_a_section_not_a_reporter():
+    assert parse("Under 4 sec 35 of the Act, and (2013) sec 35.") == []
+
+
+def test_an_scc_string_before_1969_is_not_a_citation():
+    assert parse("See (1950) 1 SCC 12 for this.") == []
+
+
+OWN = "The Judgment of the Court was delivered by X, J.\n1. Cited as [2017] 7 SCR 340 and 2017 INSC 500.\n"
+
+
+def test_the_judgments_own_scr_and_insc_strings_are_not_citations():
+    assert parse(OWN, path="2017_7_330_345", case_id="2017 INSC 500") == []
+
+
+def test_an_scr_string_outside_the_own_page_range_is_still_a_citation():
+    cites = parse(OWN, path="2017_7_341_345", case_id="2017 INSC 501")
+
+    assert [c.raw for c in cites] == ["[2017] 7 SCR 340", "2017 INSC 500"]
+
+
+@pytest.mark.parametrize(
+    ("after", "paragraph", "author"),
+    [
+        (", para 1159, per Sikri CJ.", "para 1159", "per Sikri CJ"),
+        (" at p. 188, Para 15 and so on.", "Para 15", None),
+        (" (paragraph 153) which governs.", "paragraph 153", None),
+        (" at paras 60 to 70 per Kapadia, C.J. held.", "paras 60 to 70", "per Kapadia, C.J."),
+        (" (per Bhagwati J) held.", None, "per Bhagwati J"),
+        (" at page 430 is the law.", None, None),
+        (" was followed, as per Section 31.", None, None),
+        (" paras 15, 17 and 18, (2001) 3 SCC 179.", "paras 15, 17 and 18", None),
+        (", in para ( 12) this Court held.", "para ( 12)", None),  # 2016_4_157_170
+    ],
+)
+def test_the_cited_paragraph_and_author_are_kept_as_written(after, paragraph, author):
+    cite = parse(f"See (1973) 4 SCC 225{after}")[0]
+
+    assert (cite.cited_paragraph, cite.cited_author) == (paragraph, author)
+
+
+def test_a_citation_in_a_later_opinion_gets_that_opinions_number():
+    text = (
+        "JUDGMENT\nDR. D.Y. CHANDRACHUD, CJI\n"
+        + "".join(f"{n}. The first opinion, paragraph {n}.\n" for n in range(1, 7))
+        + "SANJAY KISHAN KAUL, J.\n"
+        + "".join(f"{n}. The second opinion, paragraph {n}.\n" for n in range(1, 3))
+        + "3. As held in AIR 1964 SC 1810, so it is.\n4. The end.\n5. Done.\n"
+    )
+
+    (cite,) = parse(text)
+
+    assert (cite.opinion, cite.paragraph) == (2, 3)
+
+
 NAMES = (
     "JOSEPH SHINE v. UNION OF INDIA\nThe Judgment of the Court was delivered by X, J.\n"
     "1. In Joseph Shine v. Union of India [2018] 11 SCR 765 the Court ruled.\n"
     "2. See also Tata Cellular v. Union of India, which is older, and 2022 INSC 853.\n"
     "3. JOSEPH SHINE v. UNION OF INDIA [K. M. JOSEPH, J.] is a running title.\n"
     "4. It was cited in Ram Lal v. Shyam Lal\n5. [2000] 1 SCR 1 is cited alone.\n"
+    "6. Followed in State of Punjab v. Ajaib Singh [1995] 1 SCR 10.\n"
+    "7. Order IV Rule JOSEPH SHINE v. UNION OF INDIA is a running title after other words.\n"
 )
 
 
@@ -110,11 +217,30 @@ def test_case_names_are_citations_and_each_string_carries_the_name_before_it():
         ("2022 INSC 853", "INSC", None, 2),  # a name with text after it is not "before" the string
         ("Ram Lal v. Shyam Lal", None, "Ram Lal v. Shyam Lal", 4),
         ("[2000] 1 SCR 1", "SCR", None, 5),  # the name before a string is in the same paragraph
+        ("State of Punjab v. Ajaib Singh", None, "State of Punjab v. Ajaib Singh", 6),
+        ("[1995] 1 SCR 10", "SCR", "State of Punjab v. Ajaib Singh", 6),  # the whole name found before it
     ]
     assert all(NAMES[c.start : c.end] == c.raw for c in cites)
 
 
-GOLDENS = ["2014_14_185_186", "2016_4_157_170", "2017_7_348_348", "2023_4_585_595"]
+def test_the_own_title_on_the_first_line_is_not_a_citation_in_any_case():
+    text = "Joseph Shine v.\nUnion of India\nJUDGMENT\n1. One.\n2. Two.\n3. Three.\n"
+
+    assert parse(text, title="JOSEPH SHINE versus UNION OF INDIA") == []
+
+
+GOLDENS = [
+    "2014_14_185_186",
+    "2015_2_37_50",  # ocr: SCALE, `sec` for SCC
+    "2016_4_157_170",
+    "2017_7_348_348",
+    "2020_4_476_479",  # JT
+    "2023_16_859_871",  # AIR SC and High Court, ILR, SCC OnLine, damaged INSC
+    "2023_16_1209_1524",  # four Opinions
+    "2023_16_1209_1524_pages",  # the same, with four whole pages: strings in each Opinion
+    "2023_4_585_595",
+    "2025_4_2742_2752",  # foreign reporters
+]
 
 
 @pytest.mark.parametrize("path", GOLDENS)
