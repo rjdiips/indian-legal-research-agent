@@ -169,7 +169,7 @@ Two graph queries then answer "what does this Judgment cite" and "what later Jud
 
 ## Out of Scope
 
-- Headnote labels and `Case Law Reference` tables (later ticket, `needs-triage`).
+- Headnote labels and `Case Law Reference` tables (ticket 11, with its own `source: headnote`).
 - Linking a cited paragraph or author to an Opinion of the Cited Judgment.
 - Phrases that do not name a case ("the said judgment", "that case").
 - Decision-model Treatment labels and the 200-sentence manual audit (Day 8).
