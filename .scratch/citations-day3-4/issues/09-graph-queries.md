@@ -8,10 +8,10 @@ For `in` and for `get_treatment`, only Citing Judgments decided on or before `as
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `get_citations` returns each Citation's place and method, grouped by Cited or Citing Judgment.
-- [ ] An `as_of_date` before a Citing Judgment's Decision date leaves that Judgment out. A date on or after includes it.
-- [ ] `get_treatment` returns `unknown` when a case has no non-`neutral` Treatment, never "good law".
-- [ ] A Citing Judgment with no Decision date is left out of any `as_of_date` result and counted.
-- [ ] Tests come first, at the Postgres seam, on the fixture corpus.
+- [x] `get_citations` returns each Citation's place and method, grouped by Cited or Citing Judgment.
+- [x] An `as_of_date` before a Citing Judgment's Decision date leaves that Judgment out. A date on or after includes it.
+- [x] `get_treatment` returns `unknown` when a case has no non-`neutral` Treatment, never "good law".
+- [x] A Citing Judgment with no Decision date is left out of any `as_of_date` result and counted.
+- [x] Tests come first, at the Postgres seam, on the fixture corpus.
