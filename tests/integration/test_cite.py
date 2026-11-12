@@ -28,7 +28,9 @@ TEXT = (
     "2. So too 2022 INSC 853, and Gurdip Singh Uban [2000] 2 Suppl. SCR 496.\n"
     "3. An old case, 1963 SCR 1, and another, [1964] SCR 831.\n"
     "4. A case not in the metadata: [1990] 1 SCR 99.\n"
-    "5. The end.\n"
+    "5. Others: (2014) 11 SCC 560, para 12, per Sikri CJ; AIR 1931 All 429;"
+    " our own [2099] 1 SCR 5, 2099 INSC 7.\n"
+    "6. The end.\n"
 )
 # Cited cases: metadata only, no text.
 CITED = {
@@ -59,7 +61,14 @@ def home(conn, tmp_path) -> Path:
     snapshot = Snapshot.from_listing([])
     save_snapshot(conn, snapshot, {})
     judgments = [_judgment(p, snapshot.snapshot_id, **v) for p, v in CITED.items()]
-    upsert_judgments(conn, [*judgments, *(_judgment(p, snapshot.snapshot_id) for p in (CITING, BROKEN))])
+    upsert_judgments(
+        conn,
+        [
+            *judgments,
+            _judgment(CITING, snapshot.snapshot_id, case_id="2099 INSC 7"),
+            _judgment(BROKEN, snapshot.snapshot_id),
+        ],
+    )
     for path in (CITING, BROKEN):
         dest = raw_text_path(tmp_path, path)
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +82,8 @@ def home(conn, tmp_path) -> Path:
 def _citations(conn, path=CITING):
     return conn.execute(
         "SELECT raw, category, cited_path, method, candidates, opinion, paragraph, char_start, char_end,"
-        " snapshot_id, extractor_version FROM citations WHERE citing_path = %s ORDER BY char_start",
+        " snapshot_id, extractor_version, cited_paragraph, cited_author"
+        " FROM citations WHERE citing_path = %s ORDER BY char_start",
         [path],
     ).fetchall()
 
@@ -90,8 +100,11 @@ def test_each_citation_is_saved_with_its_place_and_resolved_by_string(conn, home
         ("1963 SCR 1", "supreme_court", "1963_2_1_20", "string", 1, 3),  # no volume, unique year and page
         ("[1964] SCR 831", "supreme_court", None, None, 2, 3),  # no volume, two Judgments: Ambiguous
         ("[1990] 1 SCR 99", "supreme_court", None, None, None, 4),  # matches nothing: Unresolved
-    ]
+        ("(2014) 11 SCC 560", "supreme_court", None, None, None, 5),  # not resolved by `string`
+        ("AIR 1931 All 429", "high_court", None, None, None, 5),  # never resolved
+    ]  # the Judgment's own SCR and INSC strings are left out
     assert all(text[r[7] : r[8]] == r[0] and r[5] == 1 for r in rows)
+    assert [(r[11], r[12]) for r in rows if r[11] or r[12]] == [("para 12", "per Sikri CJ")]
 
 
 def test_each_row_records_its_snapshot_and_extractor_version(conn, home):
@@ -111,7 +124,7 @@ def test_a_judgment_that_fails_to_parse_is_reported_and_skipped(conn, home):
     assert list(report.errors) == [BROKEN]
     assert "changed" in report.errors[BROKEN]
     assert _citations(conn, BROKEN) == []
-    assert len(_citations(conn)) == 6
+    assert len(_citations(conn)) == 8
     assert report.counts["judgments"] == 1
 
 

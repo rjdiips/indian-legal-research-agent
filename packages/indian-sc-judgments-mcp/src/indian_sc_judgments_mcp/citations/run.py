@@ -23,8 +23,9 @@ from indian_sc_judgments_mcp.corpus.structure import clean_text_path
 
 _INSERT = (
     "INSERT INTO citations (citing_path, raw, category, reporter, canon, year, supp, volume, page,"
-    " opinion, paragraph, char_start, char_end, snapshot_id, extractor_version)"
-    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " opinion, paragraph, char_start, char_end, cited_paragraph, cited_author, snapshot_id,"
+    " extractor_version)"
+    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
 
 
@@ -37,14 +38,14 @@ class CiteReport:
 def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     """Run on every cleaned Judgment. The caller applies the migrations first."""
     todo = conn.execute(
-        "SELECT path, clean_text_sha256, clean_snapshot_id FROM judgments"
+        "SELECT path, case_id, clean_text_sha256, clean_snapshot_id FROM judgments"
         " WHERE clean_text_sha256 IS NOT NULL ORDER BY path"
     ).fetchall()
     report = CiteReport(counts={})
     tally: Counter[str] = Counter()
-    for path, sha256, snapshot_id in todo:
+    for path, case_id, sha256, snapshot_id in todo:
         try:
-            citations = _parse(conn, data_home, path, sha256)
+            citations = _parse(conn, data_home, path, case_id, sha256)
         except Exception as e:  # one bad Judgment must not stop the run
             report.errors[path] = f"{type(e).__name__}: {e}"
             citations = []
@@ -63,7 +64,9 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     return report
 
 
-def _parse(conn: psycopg.Connection, data_home: Path, path: str, sha256: str) -> list[Citation]:
+def _parse(
+    conn: psycopg.Connection, data_home: Path, path: str, case_id: str | None, sha256: str
+) -> list[Citation]:
     data = clean_text_path(data_home, path).read_bytes()
     if hashlib.sha256(data).hexdigest() != sha256:
         raise ValueError("cleaned text changed since clean-text; rerun clean-text")
@@ -83,13 +86,13 @@ def _parse(conn: psycopg.Connection, data_home: Path, path: str, sha256: str) ->
             [path],
         )
     ]
-    return parse_judgment(text, opinions, paragraphs).citations
+    return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id).citations
 
 
 def _save(conn: psycopg.Connection, path: str, snapshot_id: str, citations: list[Citation]) -> None:
     rows = [
         (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
-         c.paragraph, c.start, c.end, snapshot_id, EXTRACTOR_VERSION)
+         c.paragraph, c.start, c.end, c.cited_paragraph, c.cited_author, snapshot_id, EXTRACTOR_VERSION)
         for c in citations
     ]  # fmt: skip
     with conn.transaction():

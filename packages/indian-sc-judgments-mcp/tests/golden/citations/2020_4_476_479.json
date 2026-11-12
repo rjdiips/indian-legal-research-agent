@@ -1,0 +1,34 @@
+[
+  {
+    "raw": "2002( 2 ) JT 329",
+    "start": 2033,
+    "end": 2049,
+    "opinion": 1,
+    "paragraph": null,
+    "category": "supreme_court",
+    "reporter": "JT",
+    "canon": "JT 2002 (2) SC 329",
+    "year": 2002,
+    "supp": false,
+    "volume": 2,
+    "page": 329,
+    "cited_paragraph": null,
+    "cited_author": null
+  },
+  {
+    "raw": "JT 2001 (9) SC 266",
+    "start": 6876,
+    "end": 6894,
+    "opinion": 1,
+    "paragraph": 8,
+    "category": "supreme_court",
+    "reporter": "JT",
+    "canon": "JT 2001 (9) SC 266",
+    "year": 2001,
+    "supp": false,
+    "volume": 9,
+    "page": 266,
+    "cited_paragraph": null,
+    "cited_author": null
+  }
+]

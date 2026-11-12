@@ -6,12 +6,12 @@ Port the forms, the repairs and the own-citation exclusion from `legal_rules.py`
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Each listed reporter form is parsed from at least one golden Judgment.
-- [ ] A golden `ocr` Judgment with damaged strings gives the repaired Citations.
-- [ ] The Judgment's own citation never appears as one of its Citations.
-- [ ] High Court and foreign strings get the `high_court` and `foreign` categories and stay Unresolved.
-- [ ] The cited paragraph number and author text are stored exactly as written. A Citation with none stores NULL.
-- [ ] Each Citation in the multi-Opinion golden Judgment (`2023_16_1209_1524`) has the right Opinion number.
-- [ ] Tests come first, at the pure-parsing seam.
+- [x] Each listed reporter form is parsed from at least one golden Judgment.
+- [x] A golden `ocr` Judgment with damaged strings gives the repaired Citations.
+- [x] The Judgment's own citation never appears as one of its Citations.
+- [x] High Court and foreign strings get the `high_court` and `foreign` categories and stay Unresolved.
+- [x] The cited paragraph number and author text are stored exactly as written. A Citation with none stores NULL.
+- [x] Each Citation in the multi-Opinion golden Judgment (`2023_16_1209_1524`) has the right Opinion number.
+- [x] Tests come first, at the pure-parsing seam.
