@@ -1,0 +1,72 @@
+[
+ {
+  "raw": "[2018] 11 SCR 765",
+  "start": 434,
+  "end": 451,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "supreme_court",
+  "reporter": "SCR",
+  "canon": "[2018] 11 SCR 765",
+  "year": 2018,
+  "supp": false,
+  "volume": 11,
+  "page": 765
+ },
+ {
+  "raw": "[2018] 11 SCR 765",
+  "start": 1252,
+  "end": 1269,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "supreme_court",
+  "reporter": "SCR",
+  "canon": "[2018] 11 SCR 765",
+  "year": 2018,
+  "supp": false,
+  "volume": 11,
+  "page": 765
+ },
+ {
+  "raw": "[2000] 2 Suppl. SCR 496",
+  "start": 1513,
+  "end": 1536,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "supreme_court",
+  "reporter": "SCR",
+  "canon": "[2000] Supp. 2 SCR 496",
+  "year": 2000,
+  "supp": true,
+  "volume": 2,
+  "page": 496
+ },
+ {
+  "raw": "[2018] 11 SCR 765",
+  "start": 1571,
+  "end": 1588,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "supreme_court",
+  "reporter": "SCR",
+  "canon": "[2018] 11 SCR 765",
+  "year": 2018,
+  "supp": false,
+  "volume": 11,
+  "page": 765
+ },
+ {
+  "raw": "[2000] 2 Suppl. SCR 496",
+  "start": 1610,
+  "end": 1633,
+  "opinion": 1,
+  "paragraph": null,
+  "category": "supreme_court",
+  "reporter": "SCR",
+  "canon": "[2000] Supp. 2 SCR 496",
+  "year": 2000,
+  "supp": true,
+  "volume": 2,
+  "page": 496
+ }
+]

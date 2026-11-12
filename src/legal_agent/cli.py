@@ -9,6 +9,7 @@ legal-agent ingest --tar-years 1950-2026      # backfill older years (only new t
 legal-agent extract-text                      # raw text + Text quality from the latest Snapshot's tars
 legal-agent extract-text --tar-years 2020     # one Reporter year
 legal-agent clean-text                        # cleaned text, Pinpoint paragraphs, Bench size for all raw text
+legal-agent cite                              # Citations of every cleaned Judgment, resolved (rerun-safe)
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 """
@@ -23,6 +24,7 @@ from pathlib import Path
 import httpx
 import psycopg
 
+from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS
 from indian_sc_judgments_mcp.corpus.structure import Structured
@@ -84,6 +86,9 @@ def main(argv: list[str] | None = None) -> int:
         "clean-text",
         help="clean every extracted raw text; save Pinpoint paragraphs and Bench size (rerun-safe)",
     )
+    commands.add_parser(
+        "cite", help="find, save and resolve the Citations of every cleaned Judgment (rerun-safe)"
+    )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     commands.add_parser(
         "run", help=f"ingest, extract-text and clean-text for English tars {_DEFAULT_TAR_YEARS}, then report"
@@ -101,6 +106,8 @@ def main(argv: list[str] | None = None) -> int:
             return _extract_text(conn, home, args.tar_years)
         if args.command == "clean-text":
             return _clean_text(conn, home)
+        if args.command == "cite":
+            return _cite(conn, home)
         if args.command == "report":
             print(f"report -> {write_report(conn)}")
             return 0
@@ -156,6 +163,17 @@ def _clean_text(conn: psycopg.Connection, home: Path) -> int:
     print(f"cleaned text -> {home / 'text' / 'clean'}")
     for name, value in report.counts.items():
         print(f"  {name:<24}{value}")
+    return 0
+
+
+def _cite(conn: psycopg.Connection, home: Path) -> int:
+    migrate(conn, MIGRATIONS_DIR)
+    report = cite(conn, data_home=home)
+    print("citations -> table citations")
+    for name, value in report.counts.items():
+        print(f"  {name:<24}{value}")
+    for path, error in report.errors.items():
+        print(f"  {path}: {error}", file=sys.stderr)
     return 0
 
 

@@ -8,16 +8,16 @@ Prefactor in this ticket: delete the app's empty `graphdb` and `decisions/treatm
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A new numbered migration adds the `citations` table with the spec's columns. The migrate runner applies it on a database that already has the corpus.
-- [ ] Each Citation records its Opinion, its Pinpoint paragraph number (NULL in the unnumbered block) and its start and end offsets. The cleaned text between the offsets is the raw citation text.
-- [ ] Each Citation has a Citation category. SCR and INSC strings are `supreme_court`.
-- [ ] A `string` match links the Citation to exactly one Cited Judgment, across all Judgments in metadata, not only those with text.
-- [ ] A string that matches no Judgment stays Unresolved, with no resolution method.
-- [ ] A rerun deletes and reinserts each Judgment's Citations in one transaction. Two runs give identical rows.
-- [ ] Each row records the Snapshot and the extractor version.
-- [ ] A Judgment that fails to parse is logged with its error and skipped. The run goes on.
-- [ ] Tests come first:
+- [x] A new numbered migration adds the `citations` table with the spec's columns. The migrate runner applies it on a database that already has the corpus.
+- [x] Each Citation records its Opinion, its Pinpoint paragraph number (NULL in the unnumbered block) and its start and end offsets. The cleaned text between the offsets is the raw citation text.
+- [x] Each Citation has a Citation category. SCR and INSC strings are `supreme_court`.
+- [x] A `string` match links the Citation to exactly one Cited Judgment, across all Judgments in metadata, not only those with text.
+- [x] A string that matches no Judgment stays Unresolved, with no resolution method.
+- [x] A rerun deletes and reinserts each Judgment's Citations in one transaction. Two runs give identical rows.
+- [x] Each row records the Snapshot and the extractor version.
+- [x] A Judgment that fails to parse is logged with its error and skipped. The run goes on.
+- [x] Tests come first:
   - golden tests on at least three committed Judgments, with the expected Citations in a committed expected-output file per Judgment;
   - one Postgres end-to-end test on the fixture corpus in a test container, after `tests/integration/test_corpus_run.py`.

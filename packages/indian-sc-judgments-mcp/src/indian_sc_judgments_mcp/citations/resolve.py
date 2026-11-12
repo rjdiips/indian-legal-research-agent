@@ -1,1 +1,53 @@
-"""Resolve citations to corpus judgments (Day 3)."""
+"""Resolve citations to corpus judgments (Day 3), in SQL against `judgments` and `citations`.
+
+Each method sets `cited_path` and `method` only when it finds exactly one Judgment. It records
+the number of Judgments found in `candidates`, so more than one marks an Ambiguous citation.
+Methods run over all Citations still Unresolved, against all Judgments in metadata, not only those
+with text. A Citation never resolves to its own Judgment.
+"""
+
+from __future__ import annotations
+
+import psycopg
+
+# Metadata `citation` is always `[YYYY] N S.C.R. P` or `[YYYY] SUPP. N S.C.R. P`.
+_RESOLVE_BY_STRING = r"""
+WITH scr AS (
+    SELECT path, m[1]::int AS year, m[2] IS NOT NULL AS supp, m[3]::int AS volume, m[4]::int AS page
+    FROM judgments, regexp_match(citation, '^\[(\d{4})\]\s*(SUPP\.\s*)?(\d+)?\s*S\.C\.R\.\s*(\d+)') AS m
+    WHERE m IS NOT NULL
+), found AS (
+    -- INSC: the neutral citation, spaces ignored, against case_id or nc_display.
+    SELECT c.id, j.path, 1 AS tier
+    FROM citations c JOIN judgments j
+      ON upper(replace(c.canon, ' ', '')) IN (upper(replace(j.case_id, ' ', '')), upper(j.nc_display))
+    WHERE c.reporter = 'INSC' AND c.method IS NULL AND j.path <> c.citing_path
+    UNION ALL
+    -- SCR with a volume: year, Supp, volume and page. A Supp string matching no Supp volume is
+    -- retried as an ordinary volume (tier 2), as in the data gate.
+    SELECT c.id, s.path, CASE WHEN s.supp = c.supp THEN 1 ELSE 2 END
+    FROM citations c JOIN scr s
+      ON (s.year, s.volume, s.page) = (c.year, c.volume, c.page) AND (s.supp = c.supp OR c.supp)
+    WHERE c.reporter = 'SCR' AND c.volume IS NOT NULL AND c.method IS NULL AND s.path <> c.citing_path
+    UNION ALL
+    -- SCR with no volume: year and page across all volumes.
+    SELECT c.id, s.path, 1
+    FROM citations c JOIN scr s ON (s.year, s.page) = (c.year, c.page)
+    WHERE c.reporter = 'SCR' AND c.volume IS NULL AND c.method IS NULL AND s.path <> c.citing_path
+), ranked AS (
+    SELECT id, path, tier, min(tier) OVER (PARTITION BY id) AS top FROM found
+), best AS (
+    SELECT id, count(DISTINCT path) AS n, min(path) AS path FROM ranked WHERE tier = top GROUP BY id
+)
+UPDATE citations c
+SET candidates = b.n,
+    cited_path = CASE WHEN b.n = 1 THEN b.path END,
+    method = CASE WHEN b.n = 1 THEN 'string' END
+FROM best b
+WHERE c.id = b.id
+"""
+
+
+def resolve_by_string(conn: psycopg.Connection) -> None:
+    """`string`: an SCR or INSC string matched exactly against metadata."""
+    conn.execute(_RESOLVE_BY_STRING)

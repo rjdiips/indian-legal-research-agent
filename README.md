@@ -17,7 +17,6 @@ packages/indian-sc-judgments-mcp/   MCP server package (publishing optional)
 src/legal_agent/                    research system; uses the package above
   llm/            LiteLLM client, 4090 guard
   decisions/      decision-model port, validity, answer-or-abstain
-  graphdb/        Postgres citation graph
   retrieval/      chunking, embedding, hybrid search, graph expansion
   agents/         LangGraph state, nodes, graph
   mcp_statutes/   internal statutes MCP server

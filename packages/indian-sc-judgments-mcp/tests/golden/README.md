@@ -14,3 +14,8 @@ exactly as `corpus/raw_text.py` writes it. Named `<path>.txt`.
   Opinions, each numbered from 1. Page 1 is whole. Each later page keeps only its lines that start
   with a paragraph marker or name an author, cut to 60 characters and closed with a full stop
   (41 KB of the 757 KB raw text).
+
+`citations/<path>.json`: the expected Citations of a golden text (`test_citations.py`), checked by hand
+against the cleaned text. Ticket 01 covers SCR and INSC strings in `2014_14_185_186`,
+`2016_4_157_170`, `2017_7_348_348` and `2023_4_585_595`. Two damaged strings in `2016_4_157_170`
+(`200.5 (3) SCR 666`, `11.)9_6 (3) SCR 532`) are not parsed yet.
