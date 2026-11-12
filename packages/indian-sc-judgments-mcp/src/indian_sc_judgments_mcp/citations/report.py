@@ -1,9 +1,10 @@
-"""The Resolution report of a `cite` run (spec citations-day3-4, Day 3).
+"""The Resolution report (Day 3) and the Treatment report (Day 4) of a `cite` run (spec citations-day3-4).
 
 `write_report` writes `<reports_dir>/citations-<snapshot_id[:12]>.md` from the `citations` and
 `crosswalk` tables, over the Citations stamped with that Snapshot. Parse errors and dropped crosswalk
-conflicts are not stored, so they come from the run's `CiteReport`. The report has no timestamps, so a
-rerun gives the same file.
+conflicts are not stored, so they come from the run's `CiteReport`. `write_treatment_report` writes
+`<reports_dir>/treatments-<snapshot_id[:12]>.md`; Treatment sentence counts are not stored either, so
+they also come from `CiteReport`. The reports have no timestamps, so a rerun gives the same files.
 """
 
 from __future__ import annotations
@@ -26,10 +27,7 @@ def write_report(
     conn: psycopg.Connection, cited: CiteReport, reports_dir: Path, snapshot_id: str | None = None
 ) -> Path:
     """Report on Snapshot `snapshot_id`, or the latest one (by first fetch time)."""
-    if snapshot_id is None:
-        (snapshot_id,) = conn.execute(
-            "SELECT snapshot_id FROM snapshots ORDER BY fetched_at DESC LIMIT 1"
-        ).fetchone()
+    snapshot_id = snapshot_id or _latest(conn)
 
     def rows(sql: str) -> list[tuple]:
         return conn.execute(sql, {"s": snapshot_id}).fetchall()
@@ -136,6 +134,60 @@ def write_report(
     out = reports_dir / f"citations-{snapshot_id[:12]}.md"
     out.write_text("\n".join(lines))
     return out
+
+
+def write_treatment_report(
+    conn: psycopg.Connection, cited: CiteReport, reports_dir: Path, snapshot_id: str | None = None
+) -> Path:
+    """Report the pattern Treatments of the run on Snapshot `snapshot_id`, or the latest one."""
+    snapshot_id = snapshot_id or _latest(conn)
+    (overruled,) = conn.execute(
+        "SELECT count(DISTINCT c.cited_path) FROM treatments t JOIN citations c ON c.id = t.citation_id"
+        " WHERE t.label = 'overruled' AND t.source = 'pattern' AND c.snapshot_id = %s",
+        [snapshot_id],
+    ).fetchone()
+    n = cited.counts
+    sentences, linked = n["treatment_sentences"], n["treatment_sentences_linked"]
+    lines = [
+        f"# Treatments: Snapshot `{snapshot_id}`",
+        "",
+        f"Extractor version `{EXTRACTOR_VERSION}`. These labels are pattern-only silver labels: signal words"
+        " in the Citing Judgment's own sentences, with no model. This report does not measure their"
+        " precision. Only the Day 8 audit measures it.",
+        "",
+        "## Treatments of Resolved Citations",
+        "",
+        "Each Resolved Citation has one pattern Treatment. `neutral` means no Treatment sentence.",
+        "",
+        "| Label | Citations |",
+        "|---|---|",
+        *(
+            f"| {label} | {n[label]} |"
+            for label in ("followed", "distinguished", "doubted", "overruled", "neutral")
+        ),
+        "",
+        "## Treatment sentences",
+        "",
+        "A sentence is linked when it names a case. A `multi_case` sentence names two or more distinct"
+        " cases, so it gives no label.",
+        "",
+        "| | Count |",
+        "|---|---|",
+        f"| Treatment sentences | {sentences} |",
+        f"| Linked to a case | {linked} ({_pct(linked, sentences)}) |",
+        f"| multi_case sentences | {n['multi_case']} |",
+        f"| Cited Judgments with an `overruled` Treatment | {overruled} |",
+        "",
+    ]
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    out = reports_dir / f"treatments-{snapshot_id[:12]}.md"
+    out.write_text("\n".join(lines))
+    return out
+
+
+def _latest(conn: psycopg.Connection) -> str:
+    """The latest Snapshot, by first fetch time."""
+    return conn.execute("SELECT snapshot_id FROM snapshots ORDER BY fetched_at DESC LIMIT 1").fetchone()[0]
 
 
 def _pct(n: int, of: int) -> str:

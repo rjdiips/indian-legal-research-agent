@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
-from indian_sc_judgments_mcp.citations.report import write_report
+from indian_sc_judgments_mcp.citations.report import write_report, write_treatment_report
 from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted, raw_text_path
 from indian_sc_judgments_mcp.corpus.loader import Judgment
@@ -397,3 +397,32 @@ def test_a_rerun_rebuilds_the_treatments_with_the_citations(conn, tmp_path):
         " WHERE c.cited_path IS NULL"
     ).fetchone()
     assert orphans == 0
+
+
+def test_the_treatment_report_counts_labels_linked_sentences_and_overruled_judgments(conn, tmp_path):
+    text = (
+        TREATMENT_TEXT + "6. Antrix Corporation (supra) is overruled.\n7. We follow the view taken there.\n"
+    )
+    home = _corpus(conn, tmp_path / "home", {CITING: text}, {"2013_6_453_474": CITED["2013_6_453_474"]})
+    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM snapshots").fetchone()
+
+    path = write_treatment_report(conn, cite(conn, data_home=home), tmp_path / "reports")
+
+    assert path == tmp_path / "reports" / f"treatments-{snapshot_id[:12]}.md"
+    report = path.read_text()
+    assert f"Snapshot `{snapshot_id}`" in report
+    # Resolved Citations: the SCR string (neutral) and the Antrix mentions in paragraphs 3, 5 and 6.
+    # Treatment sentences: paragraphs 3 to 7; paragraph 7 names no case.
+    for row in [
+        "| followed | 0 |",
+        "| distinguished | 0 |",
+        "| doubted | 0 |",
+        "| overruled | 2 |",
+        "| neutral | 2 |",
+        "| multi_case sentences | 1 |",
+        "| Treatment sentences | 5 |",
+        "| Linked to a case | 4 (80.0%) |",
+        "| Cited Judgments with an `overruled` Treatment | 1 |",
+    ]:
+        assert row in report, row
+    assert "silver labels" in report and "Day 8 audit" in report

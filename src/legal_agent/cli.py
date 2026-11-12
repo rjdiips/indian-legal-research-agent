@@ -9,7 +9,7 @@ legal-agent ingest --tar-years 1950-2026      # backfill older years (only new t
 legal-agent extract-text                      # raw text + Text quality from the latest Snapshot's tars
 legal-agent extract-text --tar-years 2020     # one Reporter year
 legal-agent clean-text                        # cleaned text, Pinpoint paragraphs, Bench size for all raw text
-legal-agent cite                              # resolved Citations + reports/citations-<snapshot>.md
+legal-agent cite                              # Citations + reports/{citations,treatments}-<snapshot>.md
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 """
@@ -175,6 +175,7 @@ def _cite(conn: psycopg.Connection, home: Path) -> int:
     report = cite(conn, data_home=home)
     print("citations -> table citations")
     print(f"report -> {resolution.write_report(conn, report, REPORTS_DIR)}")
+    print(f"report -> {resolution.write_treatment_report(conn, report, REPORTS_DIR)}")
     for name, value in report.counts.items():
         print(f"  {name:<24}{value}")
     for path, error in report.errors.items():
