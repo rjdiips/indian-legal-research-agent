@@ -1,11 +1,12 @@
 """Citation string extraction (Day 3): the pure parsing core.
 
 `parse_judgment` takes one Judgment's cleaned text, Opinions and paragraphs and returns its
-Citations, each with its place (Opinion, Pinpoint paragraph, offsets), Citation category and the
-cited paragraph and author written after it. It drops the Judgment's own citation. It uses no
-database. The reporter forms are ported from the data gate's `legal_rules.py`; `_FORMS` keeps the
-gate's order, because the first form to claim a span wins. Case names ("X v. Y") are Citations
-too, and each citation string carries the case name written before it (`name_before`).
+Citations, each with its place (Opinion, Pinpoint paragraph, offsets), Citation category, Parallel
+citation group and the cited paragraph and author written after it. It drops the Judgment's own
+citation. It uses no database. The reporter forms are ported from the data gate's `legal_rules.py`;
+`_FORMS` keeps the gate's order, because the first form to claim a span wins. Case names ("X v. Y")
+are Citations too, and each citation string carries the case name written before it (`name_before`);
+every string of a Parallel citation group carries the name written before the group's first string.
 """
 
 from __future__ import annotations
@@ -61,6 +62,7 @@ class Citation:
     supp: bool
     volume: int | None
     page: int | None
+    group: int | None = None  # Parallel citation group, from 1 in text order; a lone string is a group
     case_name: str | None = None  # as written: the name itself, or the name before a string
     cited_paragraph: str | None = None  # as written after the string: `para 1159`
     cited_author: str | None = None  # as written after the string: `per Sikri CJ`
@@ -386,6 +388,10 @@ def _name_for(text: str, start: int, floor: int, names: list[tuple[int, int]]) -
     return name_before(text, start, floor)
 
 
+# Two strings form one Parallel citation when only `:` or `=` (after an optional `;`) lies between them.
+_PARALLEL = re.compile(r"\s*;?\s*[:=]\s*")
+
+
 def _containing(spans: list, offset: int):
     return next((s for s in spans if s.start <= offset < s.end), None)
 
@@ -423,22 +429,30 @@ def parse_judgment(
                     paragraph=para.number if para else None)  # fmt: skip
 
     names = _names(text, title, [(s, e) for s, e, _ in found])
-    citations = [
-        Citation(
-            **place(s, e),
-            category=_category(parts),
-            reporter=parts.reporter,
-            canon=parts.canon,
-            year=parts.year,
-            supp=parts.supp,
-            volume=parts.volume,
-            page=parts.page,
-            case_name=_name_for(text, s, _floor(found[i - 1][1] if i else 0, paragraphs, s), names),
-            cited_paragraph=(pin := _PINPOINT.match(text, e))[1],
-            cited_author=pin[2],
+    citations = []
+    group, name = 0, None
+    for i, (s, e, parts) in enumerate(found):
+        if not i or not _PARALLEL.fullmatch(text, found[i - 1][1], s):
+            # A new group: its name is the one before its first string (as in the data gate).
+            group += 1
+            name = _name_for(text, s, _floor(found[i - 1][1] if i else 0, paragraphs, s), names)
+        pin = _PINPOINT.match(text, e)
+        citations.append(
+            Citation(
+                **place(s, e),
+                category=_category(parts),
+                reporter=parts.reporter,
+                canon=parts.canon,
+                year=parts.year,
+                supp=parts.supp,
+                volume=parts.volume,
+                page=parts.page,
+                group=group,
+                case_name=name,
+                cited_paragraph=pin[1],
+                cited_author=pin[2],
+            )
         )
-        for i, (s, e, parts) in enumerate(found)
-    ]
     citations += [
         Citation(
             **place(s, e),

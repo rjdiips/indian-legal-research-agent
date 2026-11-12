@@ -56,6 +56,30 @@ def resolve_by_string(conn: psycopg.Connection) -> None:
     conn.execute(_RESOLVE_BY_STRING)
 
 
+# A group whose `string`-resolved strings name two Judgments is Ambiguous for its other strings.
+_RESOLVE_BY_PARALLEL = """
+WITH best AS (
+    SELECT c.id, count(DISTINCT s.cited_path) AS n, min(s.cited_path) AS path
+    FROM citations c JOIN citations s
+      ON (s.citing_path, s.parallel_group) = (c.citing_path, c.parallel_group) AND s.method = 'string'
+    WHERE c.method IS NULL
+    GROUP BY c.id
+)
+UPDATE citations c
+SET candidates = b.n,
+    cited_path = CASE WHEN b.n = 1 THEN b.path END,
+    method = CASE WHEN b.n = 1 THEN 'parallel' END
+FROM best b
+WHERE c.id = b.id
+"""
+
+
+def resolve_by_parallel(conn: psycopg.Connection) -> None:
+    """`parallel`: a string in the same Parallel citation group as a `string`-resolved string.
+    Name-only Citations have no group (NULL), so the join never matches them."""
+    conn.execute(_RESOLVE_BY_PARALLEL)
+
+
 # `name_keys` and `title_keys` are filled from Python, because party normalisation is Python.
 _RESOLVE_BY_NAME = """
 WITH best AS (

@@ -17,15 +17,15 @@ import psycopg
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
 from indian_sc_judgments_mcp.citations.extract import Citation, parse_judgment
-from indian_sc_judgments_mcp.citations.resolve import resolve_by_name, resolve_by_string
+from indian_sc_judgments_mcp.citations.resolve import resolve_by_name, resolve_by_parallel, resolve_by_string
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
 
 _INSERT = (
     "INSERT INTO citations (citing_path, raw, category, reporter, canon, year, supp, volume, page,"
-    " opinion, paragraph, char_start, char_end, case_name, cited_paragraph, cited_author, snapshot_id,"
-    " extractor_version)"
-    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    " opinion, paragraph, char_start, char_end, parallel_group, case_name, cited_paragraph, cited_author,"
+    " snapshot_id, extractor_version)"
+    " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
 )
 
 
@@ -54,6 +54,7 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
             tally["citations"] += len(citations)
         _save(conn, path, snapshot_id, citations)
     resolve_by_string(conn)
+    resolve_by_parallel(conn)
     resolve_by_name(conn)
     (resolved,) = conn.execute("SELECT count(*) FROM citations WHERE cited_path IS NOT NULL").fetchone()
     report.counts = {
@@ -93,7 +94,7 @@ def _parse(
 def _save(conn: psycopg.Connection, path: str, snapshot_id: str, citations: list[Citation]) -> None:
     rows = [
         (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
-         c.paragraph, c.start, c.end, c.case_name, c.cited_paragraph, c.cited_author, snapshot_id,
+         c.paragraph, c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author, snapshot_id,
          EXTRACTOR_VERSION)
         for c in citations
     ]  # fmt: skip

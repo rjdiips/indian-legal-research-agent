@@ -229,6 +229,38 @@ def test_the_own_title_on_the_first_line_is_not_a_citation_in_any_case():
     assert parse(text, title="JOSEPH SHINE versus UNION OF INDIA") == []
 
 
+def test_strings_joined_by_a_colon_or_equals_sign_share_one_parallel_citation_group():
+    text = (
+        "See [2019] 14 SCR 704 : (2020) 6 SCC 548 : 2019 INSC 1326, and 2013 (6) SCR 453 = (2014) 11 SCC 560;"
+        " AIR 1964 SC 1810, (2014) 11 SCC 561."
+    )
+
+    cites = parse(text)
+
+    assert [(c.raw, c.group) for c in cites] == [
+        ("[2019] 14 SCR 704", 1),
+        ("(2020) 6 SCC 548", 1),
+        ("2019 INSC 1326", 1),
+        ("2013 (6) SCR 453", 2),
+        ("(2014) 11 SCC 560", 2),
+        ("AIR 1964 SC 1810", 3),  # a `;` alone or a `,` does not join strings
+        ("(2014) 11 SCC 561", 4),
+    ]
+
+
+def test_every_string_of_a_parallel_group_carries_the_name_before_the_first_string():
+    text = "1. In Joseph Shine v. Union of India [2018] 11 SCR 765 : (2019) 3 SCC 39 = 2018 INSC 851 ruled.\n"
+
+    cites = parse(text)
+
+    assert [(c.raw, c.group, c.case_name) for c in cites] == [
+        ("Joseph Shine v. Union of India", None, "Joseph Shine v. Union of India"),  # a name has no group
+        ("[2018] 11 SCR 765", 1, "Joseph Shine v. Union of India"),
+        ("(2019) 3 SCC 39", 1, "Joseph Shine v. Union of India"),
+        ("2018 INSC 851", 1, "Joseph Shine v. Union of India"),
+    ]
+
+
 GOLDENS = [
     "2014_14_185_186",
     "2015_2_37_50",  # ocr: SCALE, `sec` for SCC

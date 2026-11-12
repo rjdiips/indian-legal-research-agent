@@ -12,6 +12,7 @@
     "supp": false,
     "volume": 3,
     "page": 532,
+    "group": 1,
     "case_name": "Laxmikant and Or.1. v. Satyawan and Ors",
     "cited_paragraph": null,
     "cited_author": null
@@ -29,7 +30,8 @@
     "supp": false,
     "volume": 4,
     "page": 208,
-    "case_name": null,
+    "group": 1,
+    "case_name": "Laxmikant and Or.1. v. Satyawan and Ors",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -46,6 +48,7 @@
     "supp": true,
     "volume": 7,
     "page": 868,
+    "group": 2,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -63,6 +66,7 @@
     "supp": false,
     "volume": 1,
     "page": 477,
+    "group": 2,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -80,6 +84,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
     "cited_paragraph": null,
     "cited_author": null
@@ -97,6 +102,7 @@
     "supp": false,
     "volume": 6,
     "page": 199,
+    "group": 3,
     "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
     "cited_paragraph": null,
     "cited_author": null
@@ -114,7 +120,8 @@
     "supp": false,
     "volume": 5,
     "page": 182,
-    "case_name": null,
+    "group": 3,
+    "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -131,6 +138,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Tata Cellular v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -148,6 +156,7 @@
     "supp": true,
     "volume": 2,
     "page": 122,
+    "group": 4,
     "case_name": "Tata Cellular v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -165,7 +174,8 @@
     "supp": false,
     "volume": 6,
     "page": 651,
-    "case_name": null,
+    "group": 4,
+    "case_name": "Tata Cellular v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -182,6 +192,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Am",
     "cited_paragraph": null,
     "cited_author": null
@@ -199,6 +210,7 @@
     "supp": false,
     "volume": 3,
     "page": 666,
+    "group": 5,
     "case_name": "Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Am",
     "cited_paragraph": null,
     "cited_author": null
@@ -216,7 +228,8 @@
     "supp": false,
     "volume": 6,
     "page": 138,
-    "case_name": null,
+    "group": 5,
+    "case_name": "Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Am",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -233,6 +246,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Laxmikant and Ors. v. Satyawan and Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -250,6 +264,7 @@
     "supp": false,
     "volume": 3,
     "page": 532,
+    "group": 6,
     "case_name": "Laxmikant and Ors. v. Satyawan and Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -267,7 +282,8 @@
     "supp": false,
     "volume": 4,
     "page": 208,
-    "case_name": null,
+    "group": 6,
+    "case_name": "Laxmikant and Ors. v. Satyawan and Ors.",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -284,6 +300,7 @@
     "supp": false,
     "volume": 3,
     "page": 532,
+    "group": 7,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -301,6 +318,7 @@
     "supp": true,
     "volume": 7,
     "page": 868,
+    "group": 8,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -318,6 +336,7 @@
     "supp": true,
     "volume": 2,
     "page": 122,
+    "group": 9,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -335,6 +354,7 @@
     "supp": false,
     "volume": 1,
     "page": 4,
+    "group": 10,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -352,6 +372,7 @@
     "supp": false,
     "volume": 5,
     "page": 182,
+    "group": 11,
     "case_name": "Uuar Pradesh Avas Evam Vikus Paris had & Ors. v. Om Prakash Sharma",
     "cited_paragraph": null,
     "cited_author": null
@@ -369,6 +390,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Laxmikant and Ors. v. Satyawan and Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -386,6 +408,7 @@
     "supp": false,
     "volume": 4,
     "page": 208,
+    "group": 12,
     "case_name": "Laxmikant and Ors. v. Satyawan and Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -403,6 +426,7 @@
     "supp": false,
     "volume": 1,
     "page": 477,
+    "group": 13,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -420,6 +444,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
     "cited_paragraph": null,
     "cited_author": null
@@ -437,6 +462,7 @@
     "supp": false,
     "volume": 5,
     "page": 182,
+    "group": 14,
     "case_name": "Uttar Pradesh Avas Evam Vikash Parishad and Ors. v. Om Prakash Sharma",
     "cited_paragraph": null,
     "cited_author": null
@@ -454,6 +480,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Tata Cellular v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -471,6 +498,7 @@
     "supp": false,
     "volume": 6,
     "page": 651,
+    "group": 15,
     "case_name": "Tata Cellular v. Union of India",
     "cited_paragraph": "para (70)",
     "cited_author": null
@@ -488,6 +516,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Master Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Anr.",
     "cited_paragraph": null,
     "cited_author": null
@@ -505,6 +534,7 @@
     "supp": false,
     "volume": 6,
     "page": 138,
+    "group": 16,
     "case_name": "Master Marine Services (P) Ltd. v. Metcalfe & Hodgkinson (P) Ltd. and Anr.",
     "cited_paragraph": "para ( 12)",
     "cited_author": null
@@ -522,6 +552,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Laxmikant and Ors. v. Satymvan and Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -539,6 +570,7 @@
     "supp": false,
     "volume": 4,
     "page": 208,
+    "group": 17,
     "case_name": "Laxmikant and Ors. v. Satymvan and Ors.",
     "cited_paragraph": null,
     "cited_author": null

@@ -12,6 +12,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -29,6 +30,7 @@
     "supp": false,
     "volume": 11,
     "page": 765,
+    "group": 1,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -46,6 +48,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -63,6 +66,7 @@
     "supp": false,
     "volume": 3,
     "page": 39,
+    "group": 2,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -80,7 +84,8 @@
     "supp": false,
     "volume": 11,
     "page": 765,
-    "case_name": null,
+    "group": 2,
+    "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -97,6 +102,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others Miscellaneous Application",
     "cited_paragraph": null,
     "cited_author": null
@@ -114,6 +120,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
     "cited_author": null
@@ -131,6 +138,7 @@
     "supp": false,
     "volume": 7,
     "page": 296,
+    "group": 3,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
     "cited_author": null
@@ -148,7 +156,8 @@
     "supp": true,
     "volume": 2,
     "page": 496,
-    "case_name": null,
+    "group": 3,
+    "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -165,6 +174,7 @@
     "supp": false,
     "volume": 11,
     "page": 765,
+    "group": 4,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -182,6 +192,7 @@
     "supp": true,
     "volume": 2,
     "page": 496,
+    "group": 5,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -199,6 +210,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -216,6 +228,7 @@
     "supp": false,
     "volume": 3,
     "page": 39,
+    "group": 6,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -233,6 +246,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Supertech Limited v. Emerald Court Owner Resident Welfare Association and Others",
     "cited_paragraph": null,
     "cited_author": null
@@ -250,6 +264,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
     "cited_author": null
@@ -267,6 +282,7 @@
     "supp": false,
     "volume": 7,
     "page": 296,
+    "group": 7,
     "case_name": "Delhi Administration v. Gurdip Singh Uban and Others",
     "cited_paragraph": null,
     "cited_author": null
@@ -284,6 +300,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Sone Lal v. State of U.P.",
     "cited_paragraph": null,
     "cited_author": null
@@ -301,6 +318,7 @@
     "supp": false,
     "volume": 2,
     "page": 398,
+    "group": 8,
     "case_name": "Sone Lal v. State of U.P",
     "cited_paragraph": null,
     "cited_author": null
@@ -318,6 +336,7 @@
     "supp": false,
     "volume": 8,
     "page": 383,
+    "group": 9,
     "case_name": "Meghmala v Narasimha Reddy",
     "cited_paragraph": null,
     "cited_author": null
@@ -335,6 +354,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -352,6 +372,7 @@
     "supp": false,
     "volume": 3,
     "page": 39,
+    "group": 10,
     "case_name": "Joseph Shine v. Union of India",
     "cited_paragraph": null,
     "cited_author": null

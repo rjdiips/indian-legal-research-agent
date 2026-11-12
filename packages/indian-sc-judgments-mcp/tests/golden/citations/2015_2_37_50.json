@@ -12,6 +12,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Antrix Corporation Limited versus Devas Multimedia Private Limited",
     "cited_paragraph": null,
     "cited_author": null
@@ -29,6 +30,7 @@
     "supp": false,
     "volume": 6,
     "page": 453,
+    "group": 1,
     "case_name": "Antrix Corporation Limited versus Devas Multimedia Private Limited",
     "cited_paragraph": null,
     "cited_author": null
@@ -46,7 +48,8 @@
     "supp": false,
     "volume": 11,
     "page": 560,
-    "case_name": null,
+    "group": 1,
+    "case_name": "Antrix Corporation Limited versus Devas Multimedia Private Limited",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -63,6 +66,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Pricol Limited versus Johnson Controls Enterprise Ltd. & Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -80,6 +84,7 @@
     "supp": false,
     "volume": 14,
     "page": 74,
+    "group": 2,
     "case_name": "Pricol Limited versus Johnson Controls Enterprise Ltd. & Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -97,6 +102,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Deep Trading Company versus Indian Oil Corporation",
     "cited_paragraph": null,
     "cited_author": null
@@ -114,6 +120,7 @@
     "supp": false,
     "volume": 2,
     "page": 470,
+    "group": 3,
     "case_name": "Deep Trading Company versus Indian Oil Corporation and others",
     "cited_paragraph": null,
     "cited_author": null
@@ -131,7 +138,8 @@
     "supp": false,
     "volume": 4,
     "page": 35,
-    "case_name": null,
+    "group": 3,
+    "case_name": "Deep Trading Company versus Indian Oil Corporation and others",
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -148,6 +156,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Datar Switchgears Ltd. Versus Tata Finance Ltd.",
     "cited_paragraph": null,
     "cited_author": null
@@ -165,6 +174,7 @@
     "supp": false,
     "volume": 8,
     "page": 151,
+    "group": 4,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -182,6 +192,7 @@
     "supp": false,
     "volume": 2,
     "page": 470,
+    "group": 5,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -199,6 +210,7 @@
     "supp": false,
     "volume": 6,
     "page": 453,
+    "group": 6,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -216,6 +228,7 @@
     "supp": false,
     "volume": 14,
     "page": 74,
+    "group": 7,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -233,6 +246,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Antrix Corporation Limited versus Devas Multimedia Private Limited",
     "cited_paragraph": null,
     "cited_author": null
@@ -250,6 +264,7 @@
     "supp": false,
     "volume": 11,
     "page": 560,
+    "group": 8,
     "case_name": "Antrix Corporation Limited versus Devas Multimedia Private Limited",
     "cited_paragraph": null,
     "cited_author": null
@@ -267,6 +282,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Pricol Limited versus Johnson Controls Enterprise Ltd. & Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -284,6 +300,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Datar Switchgears Ltd. Versus Tata Finance Ltd.",
     "cited_paragraph": null,
     "cited_author": null
@@ -301,6 +318,7 @@
     "supp": false,
     "volume": 8,
     "page": 151,
+    "group": 9,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -318,6 +336,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Deep Trading Company versus Indian Oil Corporation",
     "cited_paragraph": null,
     "cited_author": null
@@ -335,6 +354,7 @@
     "supp": false,
     "volume": 4,
     "page": 35,
+    "group": 10,
     "case_name": "Deep Trading Company versus Indian Oil Corporation and others",
     "cited_paragraph": null,
     "cited_author": null

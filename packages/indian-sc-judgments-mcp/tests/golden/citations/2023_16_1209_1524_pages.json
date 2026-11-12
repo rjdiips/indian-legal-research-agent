@@ -12,6 +12,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Southwark London Borough Council v. Mills",
     "cited_paragraph": null,
     "cited_author": null
@@ -29,6 +30,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Naz Foundation v. Government of NCTD",
     "cited_paragraph": null,
     "cited_author": null
@@ -46,6 +48,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Roberts v. United States Jaycees",
     "cited_paragraph": null,
     "cited_author": null
@@ -63,6 +66,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Kanailal Sur v. Paramnidhi Sadhu Khan",
     "cited_paragraph": null,
     "cited_author": null
@@ -80,6 +84,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Arunkumar v. Inspector General of Registration",
     "cited_paragraph": null,
     "cited_author": null
@@ -97,6 +102,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Mansur Rahman v. Superintendent of Police",
     "cited_paragraph": null,
     "cited_author": null
@@ -114,6 +120,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Latha v. Commissioner of Police",
     "cited_paragraph": null,
     "cited_author": null
@@ -131,6 +138,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Sushma v. Commissioner of Police",
     "cited_paragraph": null,
     "cited_author": null
@@ -148,6 +156,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Union of India v. Association of Democratic Reforms",
     "cited_paragraph": null,
     "cited_author": null
@@ -165,6 +174,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Sheela Barse v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -182,6 +192,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "SC Advocates-on-Record Association v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -199,6 +210,7 @@
     "supp": false,
     "volume": 4,
     "page": 441,
+    "group": 1,
     "case_name": "SC Advocates-on-Record Association v. Union of India",
     "cited_paragraph": "paragraph 505-507",
     "cited_author": null
@@ -216,6 +228,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "State of Punjab v. Ajaib Singh",
     "cited_paragraph": null,
     "cited_author": null
@@ -233,6 +246,7 @@
     "supp": false,
     "volume": 2,
     "page": 486,
+    "group": 2,
     "case_name": "State of Punjab v. Ajaib Singh",
     "cited_paragraph": "paragraph 6",
     "cited_author": null
@@ -250,6 +264,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "MC Mehta v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -267,6 +282,7 @@
     "supp": false,
     "volume": 6,
     "page": 588,
+    "group": 3,
     "case_name": "MC Mehta v. Union of India",
     "cited_paragraph": "paragraphs 40 and 42",
     "cited_author": null
@@ -284,6 +300,7 @@
     "supp": false,
     "volume": 5,
     "page": 727,
+    "group": 4,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -301,6 +318,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "State of Maharashtra v. Manubhai Pragji Vashi",
     "cited_paragraph": null,
     "cited_author": null
@@ -318,6 +336,7 @@
     "supp": false,
     "volume": 5,
     "page": 730,
+    "group": 5,
     "case_name": "State of Maharashtra v. Manubhai Pragji Vashi",
     "cited_paragraph": null,
     "cited_author": null
@@ -335,6 +354,7 @@
     "supp": false,
     "volume": 4,
     "page": 204,
+    "group": 6,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -352,6 +372,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "D.S. Nakara v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -369,6 +390,7 @@
     "supp": false,
     "volume": 2,
     "page": 165,
+    "group": 7,
     "case_name": "D.S. Nakara v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -386,6 +408,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "K.S. Puttaswamy v. Union of I.",
     "cited_paragraph": null,
     "cited_author": null
@@ -403,6 +426,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Jeeja Ghosh v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -420,6 +444,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Rattan Arya v. State of T.N.",
     "cited_paragraph": null,
     "cited_author": null
@@ -437,6 +462,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Badshah v. Sou. Urmila Badshah Godse",
     "cited_paragraph": null,
     "cited_author": null
@@ -454,6 +480,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "All Kerala Online Lottery Dealers Association v. State of Kerala & Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -471,6 +498,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "State v. SJ Choudhary",
     "cited_paragraph": null,
     "cited_author": null
@@ -488,6 +516,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Royal College of Nursing of the United Kingdom v. Department of Health and Social Security",
     "cited_paragraph": null,
     "cited_author": null
@@ -505,6 +534,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Comdel Commodities Ltd. v. Siporex Trade S.A.",
     "cited_paragraph": null,
     "cited_author": null
@@ -522,6 +552,7 @@
     "supp": false,
     "volume": 4,
     "page": 913,
+    "group": 8,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -539,6 +570,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Birmingham City Council v. Oakley",
     "cited_paragraph": null,
     "cited_author": null
@@ -556,6 +588,7 @@
     "supp": false,
     "volume": 1,
     "page": 385,
+    "group": 9,
     "case_name": "Birmingham City Council v. Oakley",
     "cited_paragraph": null,
     "cited_author": null
@@ -573,6 +606,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Southwark London Borough Council v. Mills",
     "cited_paragraph": null,
     "cited_author": null
@@ -590,6 +624,7 @@
     "supp": false,
     "volume": 10,
     "page": 259,
+    "group": 10,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -607,6 +642,7 @@
     "supp": false,
     "volume": 10,
     "page": 880,
+    "group": 11,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -624,6 +660,7 @@
     "supp": false,
     "volume": 2,
     "page": 428,
+    "group": 12,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -641,6 +678,7 @@
     "supp": false,
     "volume": 2,
     "page": 428,
+    "group": 13,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -658,6 +696,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "USA v. Exim Aides Silk Exporter",
     "cited_paragraph": null,
     "cited_author": null
@@ -675,6 +714,7 @@
     "supp": false,
     "volume": 2,
     "page": 958,
+    "group": 14,
     "case_name": "USA v. Exim Aides Silk Exporter",
     "cited_paragraph": null,
     "cited_author": null
@@ -692,6 +732,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "BR Enterprises v. State of U.P.",
     "cited_paragraph": null,
     "cited_author": null
@@ -709,6 +750,7 @@
     "supp": false,
     "volume": 2,
     "page": 1111,
+    "group": 15,
     "case_name": "BR Enterprises v. State of U.P.",
     "cited_paragraph": null,
     "cited_author": null
@@ -726,6 +768,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Reserve Bank of India v. Peerle.",
     "cited_paragraph": null,
     "cited_author": null
@@ -743,6 +786,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Bank of India v. Vijay Transport & Ors.",
     "cited_paragraph": null,
     "cited_author": null
@@ -760,6 +804,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Jahan v. Asokan K.M.",
     "cited_paragraph": null,
     "cited_author": null
@@ -777,6 +822,7 @@
     "supp": false,
     "volume": null,
     "page": null,
+    "group": null,
     "case_name": "Shakti Vahini v. Union of India",
     "cited_paragraph": null,
     "cited_author": null
@@ -794,6 +840,7 @@
     "supp": false,
     "volume": 16,
     "page": 368,
+    "group": 16,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
@@ -811,6 +858,7 @@
     "supp": false,
     "volume": 7,
     "page": 192,
+    "group": 17,
     "case_name": null,
     "cited_paragraph": null,
     "cited_author": null
