@@ -294,3 +294,63 @@ def test_supra_mentions_and_short_names_take_the_resolution_of_the_earlier_citat
         ("Datar (supra)", None, None, None, None),  # no earlier case: never searched in the corpus
         ("Antrix Corporation", "2013_6_453_474", "short_name", 1, "(2014) 11 SCC 560"),
     ]
+
+
+TREATMENT_TEXT = (
+    "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+    "1. In Antrix Corporation v. Devas Multimedia [2013] 6 SCR 453 the point was settled.\n"
+    "2. Pricol Limited v. Johnson Controls (2014) 14 SCALE 74 is not in metadata.\n"
+    "3. Accordingly, we overrule Antrix Corporation (supra).\n"
+    "4. We follow Pricol Limited (supra).\n"
+    "5. We overrule both Antrix Corporation (supra) and Pricol Limited (supra).\n"
+)
+
+
+def _treatments(conn):
+    return conn.execute(
+        "SELECT c.raw, t.label, t.source, t.probability, t.version, t.char_start, t.char_end"
+        " FROM treatments t JOIN citations c ON c.id = t.citation_id ORDER BY c.char_start"
+    ).fetchall()
+
+
+def test_every_resolved_citation_gets_exactly_one_pattern_treatment(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: TREATMENT_TEXT}, {"2013_6_453_474": CITED["2013_6_453_474"]})
+
+    report = cite(conn, data_home=home)
+
+    sentence = "Accordingly, we overrule Antrix Corporation (supra)."
+    at = clean_text_path(home, CITING).read_text(encoding="utf-8").index(sentence)
+    assert _treatments(conn) == [
+        ("[2013] 6 SCR 453", "neutral", "pattern", None, EXTRACTOR_VERSION, None, None),
+        (
+            "Antrix Corporation (supra)",
+            "overruled",
+            "pattern",
+            None,
+            EXTRACTOR_VERSION,
+            at,
+            at + len(sentence),
+        ),
+        # Two distinct cases in one sentence: a `multi_case` candidate, so no label.
+        ("Antrix Corporation (supra)", "neutral", "pattern", None, EXTRACTOR_VERSION, None, None),
+    ]  # the Pricol Citations are Unresolved: they get no Treatment, though one has a `followed` sentence
+    labels = ("overruled", "followed", "distinguished", "doubted", "neutral")
+    assert {k: report.counts[k] for k in labels} == {
+        "overruled": 1, "followed": 0, "distinguished": 0, "doubted": 0, "neutral": 2,
+    }  # fmt: skip
+    assert (report.counts["multi_case"], report.counts["treatment_sentences"]) == (1, 3)
+
+
+def test_a_rerun_rebuilds_the_treatments_with_the_citations(conn, tmp_path):
+    home = _corpus(conn, tmp_path, {CITING: TREATMENT_TEXT}, {"2013_6_453_474": CITED["2013_6_453_474"]})
+    cite(conn, data_home=home)
+    first = _treatments(conn)
+
+    cite(conn, data_home=home)
+
+    assert _treatments(conn) == first
+    (orphans,) = conn.execute(
+        "SELECT count(*) FROM treatments t JOIN citations c ON c.id = t.citation_id"
+        " WHERE c.cited_path IS NULL"
+    ).fetchone()
+    assert orphans == 0

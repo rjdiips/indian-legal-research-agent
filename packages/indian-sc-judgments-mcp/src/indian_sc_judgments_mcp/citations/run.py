@@ -1,9 +1,10 @@
-"""The `cite` run: parse every cleaned Judgment, save its Citations, then resolve them.
+"""The `cite` run: parse every cleaned Judgment, save its Citations, resolve them, then keep a pattern
+Treatment for each Resolved Citation.
 
-For each Judgment, its Citations are deleted and reinserted in one transaction, so a rerun gives
-the same rows (ids aside). A Judgment that fails to parse (its cleaned file missing or changed
-since clean-text) is recorded in the report, loses its old Citations and is skipped. Each row is
-stamped with the Snapshot its cleaned text came from (`clean_snapshot_id`) and `EXTRACTOR_VERSION`.
+For each Judgment, its Citations and their Treatments are deleted and reinserted in one transaction,
+so a rerun gives the same rows (ids aside). A Judgment that fails to parse (its cleaned file missing
+or changed since clean-text) is recorded in the report, loses its old Citations and is skipped. Each
+row is stamped with the Snapshot its cleaned text came from (`clean_snapshot_id`) and `EXTRACTOR_VERSION`.
 """
 
 from __future__ import annotations
@@ -17,11 +18,12 @@ import psycopg
 
 from indian_sc_judgments_mcp.citations import EXTRACTOR_VERSION
 from indian_sc_judgments_mcp.citations.crosswalk import build_crosswalk, resolve_by_crosswalk
-from indian_sc_judgments_mcp.citations.extract import Citation, parse_judgment
+from indian_sc_judgments_mcp.citations.extract import Parsed, parse_judgment
 from indian_sc_judgments_mcp.citations.resolve import resolve_by_name, resolve_by_parallel, resolve_by_string
 from indian_sc_judgments_mcp.citations.short_names import resolve_by_link
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
+from indian_sc_judgments_mcp.treatment.patterns import by_citation
 
 _INSERT = (
     "INSERT INTO citations (citing_path, raw, category, reporter, canon, year, supp, volume, page,"
@@ -47,21 +49,32 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
     tally: Counter[str] = Counter()
     for path, case_id, title, sha256, snapshot_id in todo:
         try:
-            citations = _parse(conn, data_home, path, case_id, title, sha256)
+            parsed = _parse(conn, data_home, path, case_id, title, sha256)
         except Exception as e:  # one bad Judgment must not stop the run
             report.errors[path] = f"{type(e).__name__}: {e}"
-            citations = []
+            parsed = Parsed([], [])
         else:
             tally["judgments"] += 1
-            tally["citations"] += len(citations)
-        _save(conn, path, snapshot_id, citations)
+            tally["citations"] += len(parsed.citations)
+            tally["treatment_sentences"] += len(parsed.treatments)
+            tally["treatment_sentences_linked"] += sum(bool(t.citations) for t in parsed.treatments)
+            tally["multi_case"] += sum(t.label == "multi_case" for t in parsed.treatments)
+        _save(conn, path, snapshot_id, parsed)
     resolve_by_string(conn)
     resolve_by_parallel(conn)
     crosswalk, dropped = build_crosswalk(conn)  # needs `string` and `parallel` done for every Judgment
     resolve_by_crosswalk(conn)
     resolve_by_name(conn)
     resolve_by_link(conn)  # copies the Resolutions above, so it runs last
+    # Every Citation got a pattern Treatment when saved; only Resolved ones keep it.
+    conn.execute(
+        "DELETE FROM treatments t USING citations c"
+        " WHERE t.citation_id = c.id AND c.cited_path IS NULL AND t.source = 'pattern'"
+    )
     (resolved,) = conn.execute("SELECT count(*) FROM citations WHERE cited_path IS NOT NULL").fetchone()
+    labels = dict(
+        conn.execute("SELECT label, count(*) FROM treatments WHERE source = 'pattern' GROUP BY label")
+    )
     report.counts = {
         "judgments": tally["judgments"],
         "errors": len(report.errors),
@@ -69,13 +82,20 @@ def cite(conn: psycopg.Connection, *, data_home: Path) -> CiteReport:
         "resolved": resolved,
         "crosswalk": crosswalk,
         "crosswalk_dropped": dropped,
+        **{
+            label: labels.get(label, 0)
+            for label in ("followed", "distinguished", "doubted", "overruled", "neutral")
+        },
+        "multi_case": tally["multi_case"],
+        "treatment_sentences": tally["treatment_sentences"],
+        "treatment_sentences_linked": tally["treatment_sentences_linked"],
     }
     return report
 
 
 def _parse(
     conn: psycopg.Connection, data_home: Path, path: str, case_id: str | None, title: str | None, sha256: str
-) -> list[Citation]:
+) -> Parsed:
     data = clean_text_path(data_home, path).read_bytes()
     if hashlib.sha256(data).hexdigest() != sha256:
         raise ValueError("cleaned text changed since clean-text; rerun clean-text")
@@ -95,10 +115,12 @@ def _parse(
             [path],
         )
     ]
-    return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id, title=title).citations
+    return parse_judgment(text, opinions, paragraphs, path=path, case_id=case_id, title=title)
 
 
-def _save(conn: psycopg.Connection, path: str, snapshot_id: str, citations: list[Citation]) -> None:
+def _save(conn: psycopg.Connection, path: str, snapshot_id: str, parsed: Parsed) -> None:
+    """Replace the Judgment's Citations and their pattern Treatments (which go with them)."""
+    citations, labelled = parsed.citations, by_citation(parsed.treatments)
     rows = [
         (path, c.raw, c.category, c.reporter, c.canon, c.year, c.supp, c.volume, c.page, c.opinion,
          c.paragraph, c.start, c.end, c.group, c.case_name, c.cited_paragraph, c.cited_author,
@@ -116,3 +138,14 @@ def _save(conn: psycopg.Connection, path: str, snapshot_id: str, citations: list
                     break
             links = [(ids[c.refers_to], ids[i]) for i, c in enumerate(citations) if c.refers_to is not None]
             cur.executemany("UPDATE citations SET refers_to = %s WHERE id = %s", links)
+            treatments = [
+                (ids[i], t.label, EXTRACTOR_VERSION, t.start, t.end)
+                if (t := labelled.get(i))
+                else (ids[i], "neutral", EXTRACTOR_VERSION, None, None)
+                for i in range(len(citations))
+            ]
+            cur.executemany(
+                "INSERT INTO treatments (citation_id, label, source, version, char_start, char_end)"
+                " VALUES (%s, %s, 'pattern', %s, %s, %s)",
+                treatments,
+            )

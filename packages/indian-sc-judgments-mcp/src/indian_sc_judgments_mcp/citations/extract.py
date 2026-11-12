@@ -15,9 +15,13 @@ import re
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from indian_sc_judgments_mcp.corpus.clean import _citation as _own_citation
 from indian_sc_judgments_mcp.corpus.parse import Opinion, Paragraph
+
+if TYPE_CHECKING:
+    from indian_sc_judgments_mcp.treatment.patterns import TreatmentSentence
 
 # Building blocks, verbatim from the gate except `SUP`, which also reads `SUPP.`, and `SC_C`,
 # which captures the SCC series.
@@ -76,6 +80,7 @@ class Citation:
 @dataclass(frozen=True)
 class Parsed:
     citations: list[Citation]
+    treatments: list[TreatmentSentence]
 
 
 @dataclass(frozen=True)
@@ -472,6 +477,9 @@ def parse_judgment(
         )  # fmt: skip
         for s, e in names
     ]
-    from indian_sc_judgments_mcp.citations.short_names import link_mentions  # it imports this module
+    # Both modules import this one.
+    from indian_sc_judgments_mcp.citations.short_names import link_mentions
+    from indian_sc_judgments_mcp.treatment.patterns import treatment_sentences
 
-    return Parsed(link_mentions(text, sorted(citations, key=lambda c: c.start), place))
+    citations = link_mentions(text, sorted(citations, key=lambda c: c.start), place)
+    return Parsed(citations, treatment_sentences(text, citations, paragraphs))
