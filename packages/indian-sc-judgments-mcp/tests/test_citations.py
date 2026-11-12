@@ -325,6 +325,47 @@ def test_a_bare_short_name_links_to_the_earlier_case_but_a_hyphenated_party_does
     assert links(parse(text)) == [("Joseph Shine", "[2018] 11 SCR 765", 1)]
 
 
+def test_a_bare_short_name_that_is_the_leading_part_of_a_party_links_to_the_earlier_case():
+    text = (
+        "1. Kesavananda Bharati v. State of Kerala (1973) 4 SCC 225 set out the basic structure.\n"
+        "2. Kesavananda held so, and the Bench in Kesavananda Bharati agreed.\n"
+    )
+
+    assert links(parse(text)) == [
+        ("Kesavananda", "(1973) 4 SCC 225", 1),
+        ("Kesavananda Bharati", "(1973) 4 SCC 225", 1),
+    ]
+
+
+def test_common_words_and_short_words_are_not_short_names():
+    text = (
+        "1. Section Officer Karnataka v. Mohan Das (2001) 3 SCC 1 and Ram Lal v. Shyam (2002) 1 SCC 2.\n"
+        "2. Inspector Raghav Rao v. Hari (2003) 2 SCC 3 differs.\n"
+        "3. Section 9 applies. Ram did not agree. The Inspector and the officer are named.\n"
+    )
+
+    assert links(parse(text)) == []
+
+
+def test_a_capitalised_word_also_written_in_lower_case_is_not_a_short_name():
+    text = (
+        "1. Indian Oil Corporation v. Amritsar Gas (1991) 1 SCC 533 decided it.\n"
+        "2. Indian law applies to every indian company, and Amritsar Gas is bound.\n"
+    )
+
+    assert links(parse(text)) == [("Amritsar Gas", "(1991) 1 SCC 533", 1)]
+
+
+def test_leading_words_followed_by_the_rest_of_their_party_are_not_a_short_name():
+    # 2023_4_585_595: `Towers 16 & 17 in Emerald Court` names a building, not the case.
+    text = (
+        "1. Supertech Limited v. Emerald Court Owner Resident Welfare Association (2021) 10 SCC 1.\n"
+        "2. The towers in Emerald Court, Sector 93A, were built.\n"
+    )
+
+    assert links(parse(text)) == []
+
+
 def test_a_name_before_its_earlier_case_is_not_a_short_name():
     text = "1. Joseph Shine spoke first.\n2. Joseph Shine v. Union of India [2018] 11 SCR 765 came later.\n"
 

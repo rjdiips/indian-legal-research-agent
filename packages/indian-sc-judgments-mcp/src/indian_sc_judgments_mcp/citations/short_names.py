@@ -3,8 +3,9 @@
 `link_mentions` is pure. It finds each Supra mention ("Antrix (supra)") and each bare Short name
 ("Joseph Shine") and links it to the earlier Citation of that case in the same Judgment, in any
 Opinion. A case is the set of earlier Citations whose case names have one `name_key`; its Short names
-are its parties as written, except Generic parties. A mention links to the case's first citation
-string, else to its first case name. It is never searched for across the corpus.
+are its parties as written, except Generic parties, and their distinctive leading words ("Kesavananda").
+A mention links to the case's first citation string, else to its first case name. It is never searched
+for across the corpus.
 `resolve_by_link` copies the linked Citation's Resolution to the mention, after all other methods.
 """
 
@@ -52,9 +53,51 @@ _VS_AFTER = re.compile(r"(?:[\s,]+(?:and|&)\s+\w+|[\s,]+etc)?\.?\s+(?:[vV][sS]?\
 _VS_BEFORE = re.compile(r"(?:\b[vV][sS]?\.?|[vV]ersus|VERSUS)\s+$")
 
 
-def _short_names(case_name: str) -> list[str]:
+# Capitalised words too common to name a case alone: legal words, titles and places. Extend through a test.
+_COMMON = set(
+    re.findall(
+        r"\w+",
+        """state court section article union india indian government supreme high bench justice judge learned
+    honble counsel senior advocate appellant respondent petitioner accused company corporation limited bank
+    board authority council commission committee municipal national central public general district city
+    development trust society association industries mills works hospital university college school
+    the this that these those there then when where which while under upon after before also further however
+    hence thus shri kumari master messrs delhi bombay mumbai calcutta kolkata madras chennai kerala
+    punjab haryana bihar bengal gujarat rajasthan karnataka mysore assam orissa odisha goa jammu kashmir
+    maharashtra telangana andhra tamil uttar madhya himachal uttarakhand jharkhand chhattisgarh tripura
+    manipur meghalaya nagaland mizoram sikkim arunachal pondicherry puducherry chandigarh new east west north
+    south inspector superintendent director officer registrar manager chairman president secretary
+    magistrate commissioner collector chief deputy assistant special regional department ministry united
+    royal kingdom england london birmingham marine insurance railway railways electricity transport
+    finance trading services industrial international""",
+    )
+)
+
+
+def _distinctive(word: str, text: str) -> bool:
+    """A word that can stand for its party: capitalised, four letters or more, not a common word, and
+    never written in lower case in the Judgment (so no English word that starts a sentence)."""
+    return (
+        bool(re.fullmatch(r"[A-Z][a-z]{3,}", word))
+        and word.lower() not in _COMMON
+        and not re.search(rf"\b{word.lower()}\b", text)
+    )
+
+
+def _short_names(case_name: str, text: str) -> list[str]:
+    """The parties as written, except Generic parties, and the leading words of each party that start
+    and end with a distinctive word: `Kesavananda` and `Kesavananda Bharati` for
+    `Kesavananda Bharati Sripadagalvaru`."""
     sides = (_PARTY_EDGES.sub("", s) for s in _SEPARATOR.split(case_name, maxsplit=1))
-    return [s for s in sides if norm_party(s) and not is_generic(s)]
+    out = []
+    for side in sides:
+        if not norm_party(side) or is_generic(side):
+            continue
+        out.append(side)
+        words = side.split()
+        if _distinctive(words[0], text):
+            out += [" ".join(words[:k]) for k in range(1, len(words)) if _distinctive(words[k - 1], text)]
+    return out
 
 
 def link_mentions(text: str, citations: list[Citation], place: Callable[[int, int], dict]) -> list[Citation]:
@@ -62,7 +105,7 @@ def link_mentions(text: str, citations: list[Citation], place: Callable[[int, in
     `place` gives a span's raw text, offsets, Opinion and paragraph."""
     taken = [(c.start, c.end) for c in citations]
     keyed = [(i, c, key) for i, c in enumerate(citations) if c.case_name and (key := name_key(c.case_name))]
-    names = {key: _short_names(c.case_name) for _, c, key in reversed(keyed)}  # from the first Citation
+    names = {key: _short_names(c.case_name, text) for _, c, key in reversed(keyed)}  # from the first Citation
     first = {key: i for i, _, key in reversed(keyed)}
     first_string = {key: i for i, c, key in reversed(keyed) if c.reporter}
 
@@ -95,19 +138,26 @@ def link_mentions(text: str, citations: list[Citation], place: Callable[[int, in
     taken += mentions
 
     short: dict[tuple[int, int], dict[str, int]] = {}
+    written_again: list[tuple[int, int]] = []
     for key, (_, sides) in cases(len(text)).items():
         for side in sides:
+            # Leading words followed by the next word of their party name the party's longer form,
+            # which is matched on its own if it is a Short name (`Emerald` in `Emerald Court`).
+            rest = next((x[len(side) :].split()[0] for x in sides if x.startswith(side + " ")), None)
+            after = rf"(?!\s+{re.escape(rest)}(?!\w))" if rest else ""
             # Starts with the literal name, so `re` scans fast; the character before is checked below.
-            for m in re.finditer(r"\s+".join(map(re.escape, side.split())) + r"(?!\w)", text):
+            for m in re.finditer(r"\s+".join(map(re.escape, side.split())) + r"(?!\w)" + after, text):
                 if m.start() and (text[m.start() - 1].isalnum() or text[m.start() - 1] in "_-"):
                     continue
                 # A party of a case name written again is no Short name: `v.` or `versus` stands next to it.
                 if _VS_AFTER.match(text, m.end()) or _VS_BEFORE.search(
                     text, max(0, m.start() - 12), m.start()
                 ):
+                    written_again.append(m.span())  # its leading words are no Short name either
                     continue
                 if (t := target(key, m.start())) is not None:
                     short.setdefault(m.span(), {})[key] = t
+    taken += written_again
     for span in sorted(short, key=lambda sp: (sp[0], -sp[1])):  # the longest of overlapping names wins
         if free(*span):
             mentions[span] = short[span]
