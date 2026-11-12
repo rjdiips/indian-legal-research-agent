@@ -12,6 +12,7 @@
     "supp": false,
     "volume": 4,
     "page": 441,
+    "group": 1,
     "cited_paragraph": "paragraph 505-507",
     "cited_author": null
   },
@@ -28,6 +29,7 @@
     "supp": false,
     "volume": 2,
     "page": 486,
+    "group": 2,
     "cited_paragraph": "paragraph 6",
     "cited_author": null
   },
@@ -44,6 +46,7 @@
     "supp": false,
     "volume": 6,
     "page": 588,
+    "group": 3,
     "cited_paragraph": "paragraphs 40 and 42",
     "cited_author": null
   },
@@ -60,6 +63,7 @@
     "supp": false,
     "volume": 5,
     "page": 727,
+    "group": 4,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -76,6 +80,7 @@
     "supp": false,
     "volume": 5,
     "page": 730,
+    "group": 5,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -92,6 +97,7 @@
     "supp": false,
     "volume": 4,
     "page": 204,
+    "group": 6,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -108,6 +114,7 @@
     "supp": false,
     "volume": 2,
     "page": 165,
+    "group": 7,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -124,6 +131,7 @@
     "supp": false,
     "volume": 4,
     "page": 913,
+    "group": 8,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -140,6 +148,7 @@
     "supp": false,
     "volume": 1,
     "page": 385,
+    "group": 9,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -156,6 +165,7 @@
     "supp": false,
     "volume": 10,
     "page": 259,
+    "group": 10,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -172,6 +182,7 @@
     "supp": false,
     "volume": 10,
     "page": 880,
+    "group": 11,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -188,6 +199,7 @@
     "supp": false,
     "volume": 2,
     "page": 428,
+    "group": 12,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -204,6 +216,7 @@
     "supp": false,
     "volume": 2,
     "page": 428,
+    "group": 13,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -220,6 +233,7 @@
     "supp": false,
     "volume": 2,
     "page": 958,
+    "group": 14,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -236,6 +250,7 @@
     "supp": false,
     "volume": 2,
     "page": 1111,
+    "group": 15,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -252,6 +267,7 @@
     "supp": false,
     "volume": 16,
     "page": 368,
+    "group": 16,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -268,6 +284,7 @@
     "supp": false,
     "volume": 7,
     "page": 192,
+    "group": 17,
     "cited_paragraph": null,
     "cited_author": null
   }

@@ -30,7 +30,8 @@ TEXT = (
     "4. A case not in the metadata: [1990] 1 SCR 99.\n"
     "5. Others: (2014) 11 SCC 560, para 12, per Sikri CJ; AIR 1931 All 429;"
     " our own [2099] 1 SCR 5, 2099 INSC 7.\n"
-    "6. The end.\n"
+    "6. Parallel citations: (1996) 4 SCC 208 : 1996 (3) SCR 532; [1990] 1 SCR 99 = AIR 1990 SC 5;"
+    " AIR 1964 SC 1810 : [1964] SCR 831.\n"
 )
 # Cited cases: metadata only, no text.
 CITED = {
@@ -40,6 +41,7 @@ CITED = {
     "1963_2_1_20": dict(citation="[1963] 2 S.C.R. 1", case_id=""),
     "1964_1_831_840": dict(citation="[1964] 1 S.C.R. 831", case_id=""),
     "1964_3_831_850": dict(citation="[1964] 3 S.C.R. 831", case_id=""),
+    "1996_3_532_540": dict(citation="[1996] 3 S.C.R. 532", case_id=""),
 }
 
 
@@ -82,7 +84,7 @@ def home(conn, tmp_path) -> Path:
 def _citations(conn, path=CITING):
     return conn.execute(
         "SELECT raw, category, cited_path, method, candidates, opinion, paragraph, char_start, char_end,"
-        " snapshot_id, extractor_version, cited_paragraph, cited_author"
+        " snapshot_id, extractor_version, cited_paragraph, cited_author, parallel_group"
         " FROM citations WHERE citing_path = %s ORDER BY char_start",
         [path],
     ).fetchall()
@@ -91,7 +93,7 @@ def _citations(conn, path=CITING):
 def test_each_citation_is_saved_with_its_place_and_resolved_by_string(conn, home):
     cite(conn, data_home=home)
 
-    rows = _citations(conn)
+    rows = [r for r in _citations(conn) if r[6] < 6]
     text = clean_text_path(home, CITING).read_text(encoding="utf-8")
     assert [(r[0], r[1], r[2], r[3], r[4], r[6]) for r in rows] == [
         ("[2013] 6 SCR 453", "supreme_court", "2013_6_453_474", "string", 1, 1),
@@ -105,6 +107,22 @@ def test_each_citation_is_saved_with_its_place_and_resolved_by_string(conn, home
     ]  # the Judgment's own SCR and INSC strings are left out
     assert all(text[r[7] : r[8]] == r[0] and r[5] == 1 for r in rows)
     assert [(r[11], r[12]) for r in rows if r[11] or r[12]] == [("para 12", "per Sikri CJ")]
+
+
+def test_a_string_chained_to_a_string_resolved_string_resolves_by_parallel(conn, home):
+    cite(conn, data_home=home)
+
+    rows = [r for r in _citations(conn) if r[6] == 6]
+    assert [(r[0], r[2], r[3], r[4]) for r in rows] == [
+        ("(1996) 4 SCC 208", "1996_3_532_540", "parallel", 1),
+        ("1996 (3) SCR 532", "1996_3_532_540", "string", 1),  # `string` comes first and keeps its method
+        ("[1990] 1 SCR 99", None, None, None),  # no string in this group resolves: all stay Unresolved
+        ("AIR 1990 SC 5", None, None, None),
+        ("AIR 1964 SC 1810", None, None, None),  # its only partner is Ambiguous
+        ("[1964] SCR 831", None, None, 2),
+    ]
+    groups = [r[13] for r in rows]
+    assert groups[0] == groups[1] != groups[2] == groups[3] != groups[4] == groups[5]
 
 
 def test_each_row_records_its_snapshot_and_extractor_version(conn, home):
@@ -124,7 +142,7 @@ def test_a_judgment_that_fails_to_parse_is_reported_and_skipped(conn, home):
     assert list(report.errors) == [BROKEN]
     assert "changed" in report.errors[BROKEN]
     assert _citations(conn, BROKEN) == []
-    assert len(_citations(conn)) == 8
+    assert len(_citations(conn)) == 14
     assert report.counts["judgments"] == 1
 
 

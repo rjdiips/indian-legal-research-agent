@@ -12,6 +12,7 @@
     "supp": true,
     "volume": 4,
     "page": 543,
+    "group": 1,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -28,6 +29,7 @@
     "supp": false,
     "volume": 8,
     "page": 319,
+    "group": 1,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -44,6 +46,7 @@
     "supp": false,
     "volume": 1,
     "page": 702,
+    "group": 2,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -60,6 +63,7 @@
     "supp": false,
     "volume": 14,
     "page": 337,
+    "group": 3,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -76,6 +80,7 @@
     "supp": false,
     "volume": 1,
     "page": 702,
+    "group": 4,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -92,6 +97,7 @@
     "supp": false,
     "volume": 8,
     "page": 319,
+    "group": 5,
     "cited_paragraph": null,
     "cited_author": null
   },
@@ -108,6 +114,7 @@
     "supp": false,
     "volume": 14,
     "page": 337,
+    "group": 6,
     "cited_paragraph": null,
     "cited_author": null
   }

@@ -178,6 +178,25 @@ def test_a_citation_in_a_later_opinion_gets_that_opinions_number():
     assert (cite.opinion, cite.paragraph) == (2, 3)
 
 
+def test_strings_joined_by_a_colon_or_equals_sign_share_one_parallel_citation_group():
+    text = (
+        "See [2019] 14 SCR 704 : (2020) 6 SCC 548 : 2019 INSC 1326, and 2013 (6) SCR 453 = (2014) 11 SCC 560;"
+        " AIR 1964 SC 1810, (2014) 11 SCC 561."
+    )
+
+    cites = parse(text)
+
+    assert [(c.raw, c.group) for c in cites] == [
+        ("[2019] 14 SCR 704", 1),
+        ("(2020) 6 SCC 548", 1),
+        ("2019 INSC 1326", 1),
+        ("2013 (6) SCR 453", 2),
+        ("(2014) 11 SCC 560", 2),
+        ("AIR 1964 SC 1810", 3),  # a `;` alone or a `,` does not join strings
+        ("(2014) 11 SCC 561", 4),
+    ]
+
+
 GOLDENS = [
     "2014_14_185_186",
     "2015_2_37_50",  # ocr: SCALE, `sec` for SCC

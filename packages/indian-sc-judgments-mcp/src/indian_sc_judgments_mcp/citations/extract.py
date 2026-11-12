@@ -1,10 +1,10 @@
 """Citation string extraction (Day 3): the pure parsing core.
 
 `parse_judgment` takes one Judgment's cleaned text, Opinions and paragraphs and returns its
-Citations, each with its place (Opinion, Pinpoint paragraph, offsets), Citation category and the
-cited paragraph and author written after it. It drops the Judgment's own citation. It uses no
-database. The reporter forms are ported from the data gate's `legal_rules.py`; `_FORMS` keeps the
-gate's order, because the first form to claim a span wins.
+Citations, each with its place (Opinion, Pinpoint paragraph, offsets), Citation category, Parallel
+citation group and the cited paragraph and author written after it. It drops the Judgment's own
+citation. It uses no database. The reporter forms are ported from the data gate's `legal_rules.py`;
+`_FORMS` keeps the gate's order, because the first form to claim a span wins.
 """
 
 from __future__ import annotations
@@ -59,6 +59,7 @@ class Citation:
     supp: bool
     volume: int | None
     page: int | None
+    group: int | None = None  # Parallel citation group, from 1 in text order; a lone string is a group
     cited_paragraph: str | None = None  # as written after the string: `para 1159`
     cited_author: str | None = None  # as written after the string: `per Sikri CJ`
 
@@ -268,6 +269,10 @@ _PINPOINT = re.compile(
 )
 
 
+# Two strings form one Parallel citation when only `:` or `=` (after an optional `;`) lies between them.
+_JOIN = re.compile(r"\s*;?\s*[:=]\s*")
+
+
 def _containing(spans: list, offset: int):
     return next((s for s in spans if s.start <= offset < s.end), None)
 
@@ -290,7 +295,11 @@ def parse_judgment(
             if (parts := read(m.groups())) and not _is_own(parts, path, case_id):
                 found.append((s, e, parts))
     citations = []
+    group, prev_end = 0, None
     for s, e, parts in sorted(found, key=lambda f: f[0]):
+        if prev_end is None or not _JOIN.fullmatch(text, prev_end, s):
+            group += 1
+        prev_end = e
         para = _containing(paragraphs, s)
         opinion = _containing(opinions, s)
         pin = _PINPOINT.match(text, e)
@@ -308,6 +317,7 @@ def parse_judgment(
                 supp=parts.supp,
                 volume=parts.volume,
                 page=parts.page,
+                group=group,
                 cited_paragraph=pin[1],
                 cited_author=pin[2],
             )
