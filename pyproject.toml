@@ -18,6 +18,7 @@ dependencies = [
   "psycopg[binary,pool]>=3.2",
   "scikit-learn>=1.5",
   "mcp>=2.3",
+  "langfuse",
 ]
 
 [project.scripts]
@@ -25,7 +26,7 @@ legal-agent = "legal_agent.cli:main"
 
 [project.optional-dependencies]
 # Dense search and reranking (bge-m3, bge-reranker-v2-m3). Pulls in torch.
-full = ["indian-sc-judgments-mcp[full]"]
+full = ["indian-sc-judgments-mcp[full]", "docling"]
 
 [dependency-groups]
 dev = [
@@ -56,6 +57,7 @@ asyncio_default_fixture_loop_scope = "function"
 markers = [
   "integration: needs Docker (testcontainers Postgres)",
   "live: calls a real model; run only as a deliberate, budgeted job",
+  "regression: retrieval regression check on the fixed set",
   "bucket: downloads from the real public S3 bucket; opt in with `-m bucket`",
 ]
 addopts = "-m 'not integration and not live and not bucket'"
