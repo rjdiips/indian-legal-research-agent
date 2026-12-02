@@ -2,13 +2,68 @@
 
 | Field | Value |
 |---|---|
-| **Status** | Draft; data gate passed on 2026-11-06. Publishing the MCP server (§7) is optional, after the main build |
+| **Status** | Draft; data gate passed on 2026-11-06. The owner has committed to publishing the MCP server (§7) |
 | **Version** | 0.7 |
-| **Date** | 2026-11-11 |
+| **Date** | 2026-12-02 |
 | **Owner** | Rajdeep Sen |
-| **Rank** | 3 |
 | **Type** | Learning and portfolio build on open judgment data |
-| **Related** | [Shared constraints](../../project-prds/README.md) |
+
+## Ground rules
+
+These rules apply to the whole project, so this document can be read on its own.
+
+| Rule | Detail |
+|---|---|
+| Cost | Zero cash spend. Own hardware and electricity are excluded. No paid decision-model APIs, paid data APIs, proxies, or hosted observability and workflow plans. |
+| Data | Public, scraped or synthetic data only. No manual data creation beyond the small audits named in this document. No real personal data is uploaded to any free inference service. |
+| Hardware | Either the 4090 machine or the mobile 4060 8 GB machine, never both in one run. `RUNTIME_PROFILE` selects the profile and `LLM_BASE_URL` sets the endpoint. LLM calls go through LiteLLM, so application code doesn't change between profiles. |
+| Public repo | Don't commit internal hosts, API keys or redistributable copies of scraped sources unless their licence allows it. |
+
+**Shared 4090.** The model is served by vLLM, and another team's workload has priority on it.
+1. Never start, stop or restart the model server, and never start LM Studio on this machine.
+2. Only request the served model ID. Check `GET /v1/models` before each run, and stop if the model isn't listed.
+3. Use at most 2 parallel calls, and run large batches overnight.
+4. Keep prompts to about 32K tokens, and aim for 8-16K per request. Keep the server address in local config.
+
+**OpenRouter (laptop profile).** The free tier is reported as 50 requests a day and 20 a minute; confirm the live limit with `GET /api/v1/key`. The 1,000-a-day tier needs 10 purchased credits, which breaks the zero-cost rule. Send public data only, because retention terms are unconfirmed. Don't switch models in the middle of an evaluation run, and record the exact model used for every response.
+
+**Engineering standards.**
+- **Response cache:** Key each LLM and decision-model response by a hash of model, prompt or questions, and input. The loaded LLM runs without a fixed seed, so replay means reading stored outputs, not recomputing them.
+- **Testing:** Run unit tests and CI against recorded responses. Run live model evaluations only as deliberate, budgeted jobs.
+- **Probabilities:** Treat all model probabilities as uncalibrated until they've been checked on this project's own labelled data. Set decision thresholds on an earlier or development set, then report results on a separate set.
+- **Stack:** Python 3.12 and `uv`, FastAPI, LangGraph with a Postgres checkpointer, official MCP SDK, Postgres 17 with `pgvector`, `tsvector` and `pg_trgm`, `bge-m3`, `bge-reranker-v2-m3`, Docling and PyMuPDF, self-hosted Langfuse, pytest, Docker Compose.
+
+**Typed decision model.** A typed decision model answers typed questions about a given state in one pass, and returns probabilities instead of generated text. Typed models suit choices that can be resolved from the evidence provided. Trained classifiers suit forecasts and numeric scoring with real outcome labels. Published comparisons report that typed models are [weaker on knowledge and reasoning, and overconfident](https://alphasignal.ai/news/artificial-analysis-decision-index-shows-jev-beats-claude-haiku-5-5-at-11x-speed).
+
+| Item | Rule |
+|---|---|
+| Question types | `noul` (yes/no), `choice` (one of a fixed set), and `score` where the model supports it |
+| Batching | Send all questions about one state in one request where the model supports it; otherwise send them one at a time behind the same port |
+| Model choice | **Not chosen yet.** Candidates include `pplx-decider-flash`, JevK5 and Kev. All need checking before use |
+| Cost rule | The chosen model must run locally on open weights. Hosted Jev and paid `pplx-decider` calls break the zero-cost rule |
+| Role of the LLM | Extraction of hard fields, agent reasoning, and memo or report writing. It doesn't set scores or probabilities |
+| Precedence | Deterministic rule, then the project's typed model or classifier, then human review |
+
+The application calls the model through one port, so the choice can change without touching application code. The first milestone that uses it must confirm the chosen model's question types, batching support, probability output, memory use and latency.
+
+```python
+class DecisionModel(Protocol):
+    def decide(self, state: dict, questions: dict[str, Question]) -> dict[str, Answer]: ...
+
+class Decision(BaseModel):
+    decision_id: UUID
+    question_id: str
+    choice: str
+    source: Literal["rule", "decision_model", "classifier", "human"]
+    question_type: Literal["noul", "choice", "score"] | None
+    probabilities: dict[str, float] | None      # model output only
+    model: str | None
+    model_version: str | None
+    input_hash: str
+    evidence_ids: list[str]
+    latency_ms: int
+    created_at: datetime
+```
 
 ## 1. Summary
 
@@ -18,9 +73,11 @@ Finding a relevant judgment isn't enough, because a reranker can surface a passa
 
 The paid Indian Kanoon API is replaced by free [AWS Open Data judgment sets](https://registry.opendata.aws/indian-supreme-court-judgments/). The project works without hand-labelled relevance data, because judgments' own citations supply test cases.
 
-The Supreme Court judgments MCP server could later be published as a public package listed in the official MCP registry. Searches found no MCP server for Indian legal data, so it would fill a real gap. This is optional and comes after the main build.
+The Supreme Court judgments MCP server is also published as a public, installable package listed in the official MCP registry, so anyone can use it from their own MCP client. Searches found no MCP server for Indian legal data, so it fills a real gap.
 
-The whole app uses one store: Postgres 17 with pgvector, run in Docker ([ADR-0001](adr/0001-postgres-in-docker-single-store.md)).
+The agents work in parallel: one researcher per legal issue and one citation checker per authority, compared against a sequential agent on multi-issue questions built from real citations.
+
+Optional work that is not part of the build is listed in [§15](#15-optional-not-part-of-the-build).
 
 ## 2. Goals and non-goals
 
@@ -31,10 +88,13 @@ The whole app uses one store: Postgres 17 with pgvector, run in Docker ([ADR-000
 | G3 | Flag overruled law | Precision ≥ 90% for "overruled" on a reviewed sample, with recall reported. The basic pattern starts at 54% |
 | G4 | Ground answers | 100% of quoted passages match the stored text exactly. For OCR judgments that means the OCR text, not the page image |
 | G5 | Abstain sensibly | Answer quality rises as coverage falls on the abstention curve |
-| G6 | Stay free | Zero cash cost on either machine with local inference. The optional OpenCode backups, Go for the LLM and hosted Jev for decisions ([§8](#llm-backends)), are the only paid services, and nothing depends on them |
-| G7 | Publish the MCP server (optional) | Package on PyPI, listed in the official MCP registry. Not required for the project to be done |
+| G6 | Stay free | Zero cash cost on either machine |
+| G7 | Publish the MCP server | Package on PyPI, listed in the official MCP registry. A new user can install it with one command and run a search on a CPU-only machine |
+| G8 | Research in parallel | Per-issue and per-authority fan-out reported against the sequential agent on multi-issue questions: gold-set recall, citation validity, calls, tokens, latency |
+| G9 | Measure parsing quality | Citation extraction, citation resolution and retrieval recall reported for the existing text against a Docling re-parse on the same sample |
+| G10 | Report run costs | p50 and p95 latency and cost per question from Langfuse traces, in the agent evaluation and the README |
 
-**Non-goals:** legal advice; replacing a lawyer or commercial citator; all 15.9M High Court PDFs; regional-language retrieval in the MVP; live case status; a public legal-advice product; a hosted server, since hosting costs money.
+**Non-goals:** legal advice; replacing a lawyer or commercial citator; all 15.9M High Court PDFs; regional-language retrieval in the MVP; live case status; a public legal-advice product; a hosted server; any paid hosting.
 
 ## 3. Use cases
 
@@ -50,10 +110,7 @@ The whole app uses one store: Postgres 17 with pgvector, run in Docker ([ADR-000
 | Need | Source | Notes |
 |---|---|---|
 | Supreme Court judgments | [AWS Open Data](https://registry.opendata.aws/indian-supreme-court-judgments/), [repo](https://github.com/vanga/indian-supreme-court-judgments) | Measured: 38,392 unique English judgments from 1950 to 2026, with English tars totalling 22.69 GB. CC-BY-4.0, Parquet metadata, no AWS account needed. Covers SCR-reported judgments only |
-| High Courts, later | [AWS Open Data](https://registry.opendata.aws/indian-high-court-judgments/) | CC-BY-4.0; reported about 15.9M PDFs, so one court at most |
 | Statutes | [Annotated Central Acts](https://zenodo.org/records/5088102) | Working source: 858 acts, up to 2020 |
-| Statutes, optional | [Nyaykosh](https://negd.gov.in/our_projects/nyaykosh-law-as-code/) | Responds without a login, but lists only four instruments, so it's a narrow addition. API not tested |
-| Loader, optional | [`bharat-courts`](https://pypi.org/project/bharat-courts/) | Not used for the Supreme Court corpus; a candidate for the High Court stage ([ADR-0002](adr/0002-own-httpx-downloader-not-bharat-courts.md)) |
 
 Credit the data source to meet CC-BY-4.0. Read each dataset's current licence before release. The data gate couldn't determine whether the maintainers can license everything scraped from `scr.sci.gov.in`, so check this, with legal advice if needed, before any public release.
 
@@ -65,7 +122,7 @@ Credit the data source to meet CC-BY-4.0. Read each dataset's current licence be
 
 ### Data gate result
 
-The gate passed on 2026-11-06 using 200 judgments stratified by decade. The [full report](../../project-prds/data-gates/REPORT.md) has the method and limits.
+The gate passed on 2026-11-06 using 200 judgments stratified by decade. The [full report](data-gates/REPORT.md) has the method and limits.
 
 | Check | Threshold | Measured | Result |
 |---|---|---|---|
@@ -85,7 +142,7 @@ The gate passed on 2026-11-06 using 200 judgments stratified by decade. The [ful
 
 ### Scope
 
-Start with English Supreme Court judgments, scaling from recent years backward as storage and time permit. Add one High Court only after the main evaluation is complete.
+Start with English Supreme Court judgments, scaling from recent years backward as storage and time permit.
 
 ## 5. Automatically generated labels
 
@@ -126,7 +183,7 @@ The research for this PRD found no published Indian dataset labelling negative t
 
 ## 6. Decision models
 
-A typed decision model handles choices that can be resolved from the text, as explained in the [shared rules](../../project-prds/README.md#decision-model). A small trained classifier makes the final answer-or-abstain call, because it combines numeric signals and typed-model probabilities may be overconfident.
+A typed decision model handles choices that can be resolved from the text, as explained in the [ground rules](#ground-rules). A small trained classifier makes the final answer-or-abstain call, because it combines numeric signals and typed-model probabilities may be overconfident.
 
 | Decision | Method | Input | Output |
 |---|---|---|---|
@@ -141,8 +198,6 @@ Train the answer-or-abstain model on earlier cases where a known cited authority
 
 The LLM carries out agent reasoning and writes answers, but these models handle the decisions.
 
-The decision model runs locally when possible, with hosted Jev 1.13 as the backup. See [§8, Decision model backends](#decision-model-backends).
-
 `unknown` is the required result when evidence is missing. Never present the absence of a negative citation as proof that a case is good law.
 
 ## 7. Architecture
@@ -152,8 +207,9 @@ download -> parse -> extract citations -> resolve citations -> build graph
                                     \-> treatment decisions -> test against silver labels
                     \-> chunk -> embed -> index
 
-question -> supervisor -> researcher -> retrieval and reranking
-         -> citation checker -> sceptic -> decision -> answer or abstain
+question -> supervisor -> Send per issue: [researcher -> retrieval and reranking] x N -> join
+         -> Send per authority: [citation checker] x M -> join
+         -> sceptic -> sufficiency (loop back at most twice) -> writer -> verifier -> answer or abstain
 ```
 
 ### LangGraph agents
@@ -169,7 +225,27 @@ question -> supervisor -> researcher -> retrieval and reranking
 
 The sceptic has a real job: searching for contrary authority rather than rephrasing the researcher's output. Limit retrieval retries to two.
 
-The MVP runs these agents in sequence. Parallel researchers and citation checkers are planned for after the MVP; see [§15](#15-later-phase-parallel-research).
+The agents first run in sequence, which is the baseline. The MVP then adds the parallel research below and compares the two.
+
+### Parallel research
+
+Two parts of the chain are naturally independent:
+
+- **Issues.** Legal questions often raise several separate issues, such as limitation, jurisdiction and the merits. One researcher covering all of them gets a crowded context.
+- **Authorities.** Each candidate judgment's later treatment and validity can be checked without looking at the others.
+
+| Change | How |
+|---|---|
+| Researcher per issue | The supervisor splits the question into issues and caps them at 4. LangGraph `Send` starts one researcher per issue. A reducer merges evidence and removes duplicate passages. |
+| Citation checker per authority | Fan out over the candidate judgments after the researcher join. Each worker traces later treatment and validity in the graph. |
+| Retrieval channels | Inside `search_judgments`, run dense, BM25, exact citation and graph expansion concurrently. This is plain async code, not agent parallelism. |
+| Unchanged | The sceptic stays after the join, because it needs the researchers' candidates to look for contrary and larger-bench decisions. Claim-support checks stay batched as typed-model questions. |
+
+**Limits:**
+- **Speed:** The shared 4090 allows at most 2 parallel LLM calls, and OpenRouter allows 20 requests a minute and 50 a day. In the `gpu4090` profile the reranker runs on CPU, so branches compete for it. The gain is in structure and context size, not latency.
+- **Budget:** Give each worker a token and call budget. The supervisor caps N issues and M authorities, so a vague question can't fan out into many calls.
+- **Checkpoints:** Each worker writes to its own keyed slot in the merged state. A resume after an interrupt must not rerun finished branches.
+- **Default:** If parallelism doesn't improve recall or cost, say so and keep the sequential agent as the default.
 
 ### Non-naive RAG
 
@@ -178,10 +254,6 @@ The MVP runs these agents in sequence. Parallel researchers and citation checker
 3. **Graph expansion:** Add closely linked authorities and later treatment events.
 4. **Reranking:** Rerank up to 50 candidates with `bge-reranker-v2-m3`, and limit passages per judgment for diversity.
 5. **Corrective loop:** Grade evidence, rewrite weak queries, then abstain.
-
-### Store
-
-One Postgres 17 database with pgvector holds everything: corpus, citation graph, treatments, vectors, keyword indexes and LangGraph checkpoints. It runs from the `pgvector/pgvector:pg17` image via `docker-compose.yml` (`make db-up`), and the schema comes from plain numbered SQL in `migrations/`. Don't add a second store such as DuckDB or SQLite. The loader may still use DuckDB to read the source Parquet files, because that only reads input and stores nothing ([ADR-0001](adr/0001-postgres-in-docker-single-store.md)).
 
 ### Graph tables
 
@@ -225,19 +297,18 @@ CREATE TABLE treatments (
 
 All tools are read-only and enforce `as_of_date`. This replaces the [existing Indian Kanoon MCP server](https://pypi.org/project/indian-kanoon-mcp/), and it teaches more than wrapping an API.
 
-### Published MCP server (optional)
+### Published MCP server
 
-Publishing is optional and comes after §12's main milestones. The project's own agents use this package either way, so there's one codebase rather than an internal copy and a public fork. The decisions below apply only if it is published.
+The owner will publish the Supreme Court judgments server. The project's own agents use the published package, so there's one codebase rather than an internal copy and a public fork.
 
 | Item | Decision |
 |---|---|
 | Scope | `judgment-corpus` and `citation-graph`, combined into one server. `statutes` stays internal until its source licence is checked |
 | Name | Working name `indian-sc-judgments-mcp`. Check that it is free on PyPI and in the registry before release |
 | Distribution | PyPI package, run with `uvx`. Listed in the [official MCP registry](https://registry.modelcontextprotocol.io/) under a GitHub-verified namespace (`io.github.<owner>/…`), published with the free `mcp-publisher` CLI and a `server.json` |
-| Transport | `stdio` by default; Streamable HTTP for anyone who wants to host it themselves. No hosted instance |
+| Transport | `stdio` by default; Streamable HTTP for anyone who wants to host it themselves |
 | Spec | Current MCP spec at release, using the official Python SDK. Every tool marked read-only through tool annotations |
-| Data | The package ships no judgments. On first run, `init` downloads the metadata Parquet and selected years from the public AWS bucket, which needs no account, then builds a local index. The user chooses year ranges to control disk use |
-| Store | Same Postgres as the app, so users need Postgres too, for example via the project's Docker setup. A lighter package-only store isn't planned; revisit only if publishing goes ahead ([ADR-0001](adr/0001-postgres-in-docker-single-store.md)). `bge-m3` dense search and `bge-reranker-v2-m3` stay an optional `full` extra |
+| Data | The package ships no judgments. On first run, `init` downloads the metadata Parquet and selected years from the public AWS bucket, which needs no account, then builds the index in the user's own Postgres 17 with pgvector, run with Docker. The user chooses year ranges to control disk use |
 | Citation graph | Built locally by the same deterministic extractor. Treatment labels in the package come from patterns only, and are marked `source: pattern`. Typed-model labels stay internal unless the derived data is cleared for release |
 | Attribution | Every result includes the original source URI and a CC-BY-4.0 credit line for the dataset |
 
@@ -263,63 +334,23 @@ Also expose each judgment as an MCP resource (`sc-judgment://{id}`), so clients 
 
 ### Scraping
 
-Most data comes as a bulk download, so scraping is the project's weak spot. Add a small polite collector for one public source of new judgments or statute changes only if its terms permit it. Don't scrape Indian Kanoon, which is [reported to sit behind Cloudflare](https://scrape.do/industries/ai-llm/indiankanoon-scraper/) and may have terms against it.
+All data comes as a bulk download, so the build doesn't scrape. Don't scrape Indian Kanoon, which is [reported to sit behind Cloudflare](https://scrape.do/industries/ai-llm/indiankanoon-scraper/) and may have terms against it.
 
 ## 8. Runtime
 
 | Job | `gpu4090` | `laptop4060` |
 |---|---|---|
-| LLM | Local: the shared vLLM model. Backup: OpenCode Go (see [LLM backends](#llm-backends)) | Local: a small model on the GPU when memory allows. Backup: OpenCode Go |
 | Parse and citation extraction | CPU | CPU |
 | Embedding | CPU; possibly over several nights | GPU; faster |
 | Reranking | CPU, as a batch | GPU |
-| OCR | Not planned: every PDF has an embedded text layer, which is used as is. About 80% of judgments are scans whose layer is existing OCR; `text_quality` marks them | Same |
-| Typed decision model | Local: CPU; measure latency, then size batch runs. Backup: hosted Jev 1.13 (see [Decision model backends](#decision-model-backends)) | Local: GPU, sharing memory with retrieval. Backup: hosted Jev 1.13 |
+| OCR, if needed | Slow CPU | GPU, one job at a time |
+| Typed decision model | CPU; measure latency, then size batch runs | GPU, sharing memory with retrieval; no OpenRouter quota used |
 | Answer-or-abstain classifier | CPU | CPU |
-| Agent evaluation | Overnight on the shared model | On the local model if it's good enough; otherwise on OpenCode Go within its allowance |
+| Agent evaluation | Overnight on the shared model | About 5–10 questions a day on OpenRouter |
 
 Retrieval and treatment evaluations use no LLM, so they can run across thousands of cases on either machine, subject to measured decision-model latency. Keep agent evaluation to about 50–100 questions.
 
-### LLM backends
-
-Use local inference whenever possible. Use OpenCode only when local isn't available. The same rule applies to the LLM and to the typed decision model, which use different OpenCode services.
-
-| Order | Backend | When | Cost |
-|---|---|---|---|
-| 1 | Local | `gpu4090`: the shared vLLM model, following the shared-4090 rules. `laptop4060`: a small local model, run one job at a time so it doesn't compete with embedding and reranking for the 8 GB of VRAM | Free |
-| 2 | OpenCode Go, a chat model from the [Go list](https://opencode.ai/docs/console/go/) | Local is unavailable: the 4090 model isn't listed at `GET /v1/models`, the server is busy with FinAssure, or the 4060 can't fit a useful model | Included in the $10/month Go subscription |
-| 3 | OpenRouter free tier | Optional zero-cost fallback if Go is dropped | Free, about 50 requests a day |
-
-**About OpenCode Go:**
-- The project must still work end to end without it, so G6 holds for the default setup. Go is an optional paid backup.
-- Pick one Go model with 0-day retention and no training, such as a Qwen, GLM or Kimi model, and record its ID in local `.env`. Check the live list at `https://opencode.ai/inference/go/v1/models`.
-- Limits are dollar allowances per model, not request counts: the 5-hour limit is 20% of the monthly allowance, the weekly limit 50%. Each response reports what it counted (`opencode.allowance`). Keep **Extra Usage** off, so hitting the limit stops calls instead of charging credit.
-- Go is meant for coding-agent traffic and is monitored for abuse. Send a project-specific user agent, such as `indian-legal-research-agent/0.1`, and a stable `x-opencode-session` header per research run. Run large batches locally, not on Go.
-- Check privacy terms per model: most Go models are listed as 0-day retention and no training. Don't enable the "train on request data" models (Muse Spark Contributor, Iceman Contributor Free). Send public data only, as with OpenRouter.
-- Route Go through LiteLLM like every other backend. Only `LLM_BASE_URL`, `LLM_MODEL` and the key change.
-- The response cache and evaluation records store the exact backend and model per response. Don't switch backends in the middle of an evaluation run.
-
-### Decision model backends
-
-Jev 1.13 is a TypeSafe AI "System One" typed decision model, hosted on OpenCode. It answers `noul`, `choice` and `score` questions about a `state` and returns values and probabilities, which is what §6 needs. See the [OpenCode Console models docs](https://opencode.ai/docs/console/models/) and the [TypeSafe AI docs](https://docs.typesafe.ai/).
-
-| Order | Backend | When | Cost |
-|---|---|---|---|
-| 1 | Local open-weights typed decision model ([shared rules](../../project-prds/README.md#typed-decision-model-rules); not chosen yet) | Default whenever a local model is available and fits | Free |
-| 2 | Hosted `jev-1.13-free` | No usable local model, while the free tier lasts | Free for a limited time |
-| 3 | Hosted `jev-1.13` | No usable local model, and the free tier has ended or is unavailable | $0.042 per 1M input tokens, output free, pay-as-you-go |
-
-**About hosted Jev:**
-- This is a project-specific exception to the shared rule that the decision model "must run locally on open weights". The exception applies only as a backup, and the project must still run on a local model.
-- Jev is on the Console's pay-as-you-go model list, not the Go plan list. Expect `jev-1.13` to be billed from Console credit, not the Go allowance. Check the Console Activity page after the first call to confirm.
-- The endpoint is `https://opencode.ai/inference/systemone/v1/systemone`, with the Console API key. It isn't OpenAI-compatible, so it doesn't go through LiteLLM. It needs its own adapter in `src/legal_agent/decisions/`, next to `local.py` and `fake.py`, behind the same interface.
-- One request can carry several questions about the same `state`, and Jev evaluates them in parallel. Use that to batch passage relevance and claim support.
-- OpenCode publishes no retention or training terms for Jev. Send public judgment text only, and check the terms before any non-public input.
-- Treat Jev probabilities as uncalibrated, as with any decision model. Hosted and local models are different models, so record which one produced each decision, and don't mix them within one evaluation run.
-
 Set the embedding plan from the measured corpus: 38,392 judgments and 22.69 GB of English tars. Use quantised vectors if storage or memory is tight.
-
-Estimated full English corpus footprint is about 45–50 GB with float32 vectors and raw tars kept. This is an estimate, not a measurement. If disk becomes tight, measure a sample first, then quantise vectors in pgvector (`halfvec`) or drop raw tars after parsing.
 
 Parse `bench_size` from the PDF, since only 12.7% of `judge` metadata values contain more than one name.
 
@@ -345,7 +376,18 @@ Parse `bench_size` from the PDF, since only 12.7% of `judge` metadata values con
 | Hybrid plus reranker | Same, with latency |
 | Plus graph expansion | Same |
 
-Report results by decade, or limit the headline result to 1990 onward and disclose that, because citation resolution is weak in earlier decades. Also compare at least two rerankers if time permits. No public comparison on Indian case law was found, so a published comparison would be useful.
+Report results by decade, or limit the headline result to 1990 onward and disclose that, because citation resolution is weak in earlier decades. No public comparison on Indian case law was found, so a published comparison would be useful.
+
+### Parsing comparison
+
+About 80% of the corpus is OCR over scans. Measure how much a better parse helps, instead of assuming it.
+
+1. Take a sample of about 200 judgments, stratified by decade and by `text_quality`.
+2. Re-parse them with Docling, alongside the existing text.
+3. Report, for each version: citation extraction rate, citation resolution rate, and recall@50 on masked citations from those judgments.
+4. Report the Docling parse time per judgment on CPU, and decide from both numbers whether to re-parse the whole corpus.
+
+If the re-parse doesn't help, say so and keep the existing text.
 
 ### Treatment
 
@@ -358,10 +400,30 @@ Report results by decade, or limit the headline result to 1990 onward and disclo
 ### Agent
 
 - **Test questions:** Convert masked citation contexts into research questions with an LLM, and record that they're generated.
-- **Metrics:** Known authority found, citation validity, overruled-case warning rate, abstention curve, calls and tokens per question.
+- **Metrics:** Known authority found, citation validity, overruled-case warning rate, abstention curve, calls and tokens per question, and p50 and p95 latency and cost per question from Langfuse traces. Cost on local hardware is reported in tokens and GPU seconds.
 - **Baseline:** One prompt over hybrid retrieval, without agents or the graph. A [related paper](https://arxiv.org/abs/2602.23371) reports 70% vs 37.5% for hybrid RAG and knowledge graph vs RAG alone, on only 40 synthetic questions, so test this comparison at larger scale.
 
-**Deliverables:** data gate report, retrieval comparison, silver-label documentation, treatment audit, abstention curve, and sample answers with evidence.
+### Sequential against parallel
+
+The masked-citation questions above have one issue each, so they don't exercise the fan-out. Build multi-issue questions from real citations, without hand labelling:
+
+1. Take a judgment that cites several authorities in different paragraphs.
+2. Mask every citation, and combine 2–4 of those passages into one question.
+3. Treat the set of judgments actually cited as the gold answer.
+
+| Configuration | Metrics |
+|---|---|
+| Sequential agent | Recall of the gold set, citation validity, calls, tokens, p50 and p95 latency |
+| Per-issue researchers | Same |
+| Per-issue researchers plus per-authority checkers | Same |
+
+Report results on single-issue questions too, to show the fan-out doesn't hurt them.
+
+### Regression check in CI
+
+Keep a small fixed retrieval set (about 200 masked citations over a fixed corpus slice, committed as fixtures). CI runs BM25 and hybrid retrieval on it and fails if recall@50 drops more than 2 points below the stored baseline. Update the baseline only in a commit that says why.
+
+**Deliverables:** data gate report, retrieval comparison, parsing comparison, silver-label documentation, treatment audit, abstention curve, sequential against parallel comparison, latency and cost figures, and sample answers with evidence.
 
 ## 11. Testing
 
@@ -374,7 +436,12 @@ Report results by decade, or limit the headline result to 1990 onward and disclo
 | Verifier | Altered quotes are rejected |
 | Graph | Retry and budget limits; abstain path |
 | Replay | Stored responses reproduce an answer |
-| Integration | Throwaway Postgres via `testcontainers`, so Docker must be running; recorded LLM responses |
+| Integration | `testcontainers` for Postgres; recorded LLM responses |
+| Fan-out | Issue and authority caps hold; empty fan-out goes straight to the sufficiency check |
+| Reducer | Merged evidence has no duplicate passages and keeps each issue's source |
+| Checkpoint | Resuming after an interrupt doesn't rerun finished branches |
+| Budget | A worker that runs out of budget returns partial evidence and is marked as incomplete |
+| Retrieval regression | CI fails if recall@50 on the fixed set drops more than 2 points below the baseline |
 
 ## 12. Milestones
 
@@ -387,18 +454,20 @@ Report results by decade, or limit the headline result to 1990 onward and disclo
 | 5 | Masked retrieval evaluation set |
 | 6 | Chunking, embedding, BM25 and dense search |
 | 7 | Hybrid search, reranking, retrieval report |
-| 8 | Decision-model port confirmed, treatment decisions and audit |
-| 9 | MCP servers with date enforcement |
-| 10–11 | LangGraph agents, verifier and validity flags |
-| 12 | Answer-or-abstain classifier and agent evaluation |
-| 13 | API and simple research UI |
-| 14 | README, results and limits |
-| 15, optional | Package the MCP server: `init` command, contract tests, README and client snippets |
-| 16, optional | Publish to PyPI and the MCP registry; test a fresh install on a clean machine |
+| 8 | Parsing comparison: Docling re-parse of the sample, with extraction, resolution and recall results |
+| 9 | Decision-model port confirmed, treatment decisions and audit |
+| 10 | MCP servers with date enforcement |
+| 11–12 | Sequential LangGraph agents, verifier and validity flags; Langfuse tracing on every call |
+| 13 | Multi-issue evaluation set from real citations |
+| 14 | Per-issue researcher fan-out with reducer and caps |
+| 15 | Per-authority citation checker fan-out; checkpoint and budget tests |
+| 16 | Answer-or-abstain classifier; agent evaluation, sequential against parallel, with latency and cost |
+| 17 | API and simple research UI |
+| 18 | Retrieval regression check in CI; README, results and limits |
+| 19 | Package the MCP server: `init` command, contract tests, README and client snippets |
+| 20 | Publish to PyPI and the MCP registry; test a fresh install on a clean machine |
 
-**Done when:** a reviewer can ask a question as of a date, inspect pinpoint citations and validity warnings, see an abstention case, and read the retrieval and treatment reports. Days 15–16 aren't needed for this.
-
-The parallel research phase in §15 starts only after these milestones are done.
+**Done when:** a reviewer can ask a question as of a date, inspect pinpoint citations and validity warnings, see an abstention case, and read the retrieval, parsing and treatment reports and the sequential against parallel comparison, with latency and cost per question. They can also install the published MCP server with one command, and search judgments from their own client.
 
 ## 13. Risks
 
@@ -416,81 +485,52 @@ The parallel research phase in §15 starts only after these milestones are done.
 | Personal details in judgments | Query original public data only; don't publish derived personal profiles; exclude sensitive cases from demos |
 | Output treated as legal advice | Prominent notice; evidence-first UI; abstention |
 | Published server users trust pattern-only treatment labels | Label source and confidence on every result; `unknown` instead of "good law"; disclaimer in the README and tool descriptions |
-| First-run download too large for users | Year-range selection in `init`; dense models are an optional extra |
+| First-run download too large for users | Year-range selection in `init` |
+| Fan-out doesn't improve recall or cost | Report it; keep the sequential agent as the default |
+| Docling too slow on CPU for the whole corpus | Measure on the sample first; re-parse only the low-quality slice, or keep the existing text |
 | Published package goes unmaintained | Pin dependencies; index format version; state the support level in the README |
 
 ## 14. Open questions
 
 1. How reliably can bench size be parsed from the PDFs?
-2. Does Nyaykosh's coverage grow enough to matter?
-3. Should High Court data enter the evaluation, or only serve as a later scale test?
-4. Can a prebuilt index or citation graph be published, so users skip the local build? This depends on the licensing check in §4.
+2. Can a prebuilt index or citation graph be published, so users skip the local build? This depends on the licensing check in §4.
 
-## 15. Later phase: parallel research
+## 15. Optional (not part of the build)
 
-**Status:** planned. Start only after the milestones in §12 are done and the sequential agent has been evaluated. Until then, this section is for reference only.
+Nothing in this section is in the goals, milestones or done criteria above. Each item needs its own decision before work starts.
 
-### Why
+### Hosted demo
 
-The MVP runs one chain: supervisor, researcher, citation checker, sceptic, writer, verifier. Two parts of that chain are naturally independent:
+A small public demo, so a reviewer can try the project without installing anything. Build it only if the licence check in §4 clears hosting derived data, such as the index and citation graph. If it doesn't, ship the screen recording only.
 
-- **Issues.** Legal questions often raise several separate issues, such as limitation, jurisdiction and the merits. One researcher covering all of them gets a crowded context.
-- **Authorities.** Each candidate judgment's later treatment and validity can be checked without looking at the others.
-
-Fanning out on both is the main multi-agent lesson for this project, and it keeps each worker's context small.
-
-### Graph
-
-```text
-supervisor -> Send per issue: [researcher -> rerank] x N -> join (reducer merges evidence)
-           -> Send per authority: [citation checker] x M -> join
-           -> sceptic -> sufficiency (loop back at most twice) -> writer -> verifier -> answer or abstain
-```
-
-| Change | How |
+| Item | Decision |
 |---|---|
-| Researcher per issue | The supervisor splits the question into issues and caps them at 4. LangGraph `Send` starts one researcher per issue. A reducer merges evidence and removes duplicate passages. |
-| Citation checker per authority | Fan out over the candidate judgments after the researcher join. Each worker traces later treatment and validity in the graph. |
-| Retrieval channels | Inside `search_judgments`, run dense, BM25, exact citation and graph expansion concurrently. This is plain async code, not agent parallelism. |
-| Unchanged | The sceptic stays after the join, because it needs the researchers' candidates to look for contrary and larger-bench decisions. Claim-support checks stay batched as typed-model questions. |
+| What it shows | Search, a judgment's citations, and treatment events with their supporting sentences, using the published MCP server's tools behind a simple UI |
+| What it leaves out | The agents and any generated answer, so there is no LLM cost and nothing reads as legal advice |
+| Search | Keyword search in Postgres only, with no embedding or reranker models, on a free CPU tier |
+| Corpus | A limited year range, such as 2000 onward, sized to the free tier's disk and memory |
+| Limits | Per-visitor rate limit; no accounts; no logging of queries beyond counts |
+| Notices | Not legal advice; treatment labels are machine-generated; CC-BY-4.0 credit on every page |
+| Fallback | A short screen recording in the README, for when the demo is down |
 
-### Limits
-
-- **Speed:** The 4090 rules allow at most 2 parallel LLM calls, OpenCode Go has a 5-hour dollar allowance, and OpenRouter allows 20 requests a minute and 50 a day. In the `gpu4090` profile the reranker runs on CPU, so branches compete for it. The gain is in structure and context size, not latency.
-- **Budget:** Give each worker a token and call budget. The supervisor caps N issues and M authorities, so a vague question can't fan out into many calls.
-- **Checkpoints:** Each worker writes to its own keyed slot in the merged state. A resume after an interrupt must not rerun finished branches. Add a test for this.
-
-### Evaluation
-
-The masked-citation questions in §10 have one issue each, so they don't exercise the fan-out. Build multi-issue questions from real citations, without hand labelling:
-
-1. Take a judgment that cites several authorities in different paragraphs.
-2. Mask every citation, and combine 2–4 of those passages into one question.
-3. Treat the set of judgments actually cited as the gold answer.
-
-| Configuration | Metrics |
+| Item | Detail |
 |---|---|
-| Sequential MVP agent | Recall of the gold set, citation validity, calls, tokens, latency |
-| Per-issue researchers | Same |
-| Per-issue researchers plus per-authority checkers | Same |
+| Test | Rate limit holds; no endpoint calls an LLM |
+| Risk: hosting derived court data isn't cleared | Don't build the demo; ship the screen recording only |
+| Risk: free tier too small or changes its terms | Limit the year range; keep the screen recording |
 
-Report results on single-issue questions too, to show the fan-out doesn't hurt them. If parallelism doesn't improve recall or cost, say so and keep the sequential agent as the default.
+### Second reranker comparison
 
-### Tests
+Compare at least one more reranker with `bge-reranker-v2-m3` in the retrieval comparison, if time permits.
 
-| Layer | Test |
+### Extra sources
+
+| Source | Notes |
 |---|---|
-| Graph | Issue and authority caps hold; empty fan-out goes straight to the sufficiency check |
-| Reducer | Merged evidence has no duplicate passages and keeps each issue's source |
-| Checkpoint | Resuming after an interrupt doesn't rerun finished branches |
-| Budget | A worker that runs out of budget returns partial evidence and is marked as incomplete |
+| [Nyaykosh](https://negd.gov.in/our_projects/nyaykosh-law-as-code/) statutes | Responds without a login, but lists only four instruments, so it's a narrow addition. API not tested. Open question: does its coverage grow enough to matter? |
+| [`bharat-courts`](https://pypi.org/project/bharat-courts/) loader | Not used for the Supreme Court corpus. Revisit as an adapter if a High Court is added, because it handles the High Court bucket layout |
+| [High Court judgments](https://registry.opendata.aws/indian-high-court-judgments/) | CC-BY-4.0; reported about 15.9M PDFs, so one court at most, and only after the main evaluation. Open question: should it enter the evaluation, or only serve as a scale test? |
 
-### Milestones
+### Small collector
 
-| Day | Deliverable |
-|---|---|
-| P1 | Multi-issue evaluation set from real citations |
-| P2 | Per-issue researcher fan-out with reducer and caps |
-| P3 | Per-authority citation checker fan-out; checkpoint and budget tests |
-| P4 | Comparison against the sequential agent; results added to the README |
-
+A small polite collector for one public source of new judgments or statute changes, only if the source's terms permit it.
