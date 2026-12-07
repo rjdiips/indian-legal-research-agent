@@ -11,6 +11,7 @@ legal-agent extract-text --tar-years 2020     # one Reporter year
 legal-agent clean-text                        # cleaned text, Pinpoint paragraphs, Bench size for all raw text
 legal-agent cite                              # Citations + reports/{citations,treatments}-<snapshot>.md
 legal-agent cite --workers 1                  # parse with 1 worker (default: one worker per core)
+legal-agent mask                              # Masked cases + reports/masked-<snapshot>.md
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 """
@@ -34,6 +35,7 @@ from legal_agent.clean import clean_texts
 from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.disk import DiskGuard, LowDisk
+from legal_agent.eval.mask import mask_cases
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
@@ -100,6 +102,10 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="worker processes that parse Judgments (default: one worker per core)",
     )
+    commands.add_parser(
+        "mask",
+        help="build the Masked retrieval cases from the Citations (rerun-safe) and write reports/masked-*.md",
+    )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     commands.add_parser(
         "run",
@@ -129,6 +135,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
             return _clean_text(conn, home)
         if args.command == "cite":
             return _cite(conn, home, args.workers)
+        if args.command == "mask":
+            return _mask(conn, home)
         if args.command == "report":
             print(f"report -> {write_report(conn, data_home=home)}")
             return 0
@@ -184,6 +192,17 @@ def _clean_text(conn: psycopg.Connection, home: Path) -> int:
     report = clean_texts(conn, data_home=home, progress=progress)
     print(f"cleaned text -> {home / 'text' / 'clean'}")
     for name, value in report.counts.items():
+        print(f"  {name:<24}{value}")
+    return 0
+
+
+def _mask(conn: psycopg.Connection, home: Path) -> int:
+    migrate(conn, MIGRATIONS_DIR)
+    report = mask_cases(conn, data_home=home)
+    print(f"masked cases -> table masked_cases (Snapshot {report.snapshot_id[:12]})")
+    print(f"  {'cases':<24}{report.cases}")
+    print(f"  {'gold_judgments':<24}{report.gold_judgments}")
+    for name, value in {**report.dropped, **report.excluded}.items():
         print(f"  {name:<24}{value}")
     return 0
 
