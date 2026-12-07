@@ -1,8 +1,9 @@
 """The whole corpus pipeline in one call, and its run report (issue 05).
 
-`run_corpus` chains ingest, raw text extraction, cleaning and `cite`, and writes the
-Resolution report (`citations-<snapshot_id[:12]>.md`) and the Treatment report
-(`treatments-<snapshot_id[:12]>.md`). Then `write_report` writes
+`run_corpus` chains ingest, raw text extraction, cleaning, `cite` and `mask`, and writes the
+Resolution report (`citations-<snapshot_id[:12]>.md`), the Treatment report
+(`treatments-<snapshot_id[:12]>.md`) and the Masked-case report (`masked-<snapshot_id[:12]>.md`).
+Then `write_report` writes
 `<reports_dir>/corpus-<snapshot_id[:12]>.md` from Postgres. Judgment counts are of the Judgments
 in that Snapshot; raw text, Text quality, cleaned text, paragraphs and Bench size only where they
 were derived under it (`raw_snapshot_id`, `clean_snapshot_id`). The report has no timestamps, so a
@@ -24,6 +25,8 @@ from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS, tar_year
 from legal_agent.clean import clean_texts
 from legal_agent.db.corpus import snapshot_manifest
 from legal_agent.disk import disk_use, disk_use_lines
+from legal_agent.eval.mask import mask_cases
+from legal_agent.eval.mask_report import write_masked_report
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 
@@ -52,6 +55,8 @@ def run_corpus(
     cited = cite(conn, data_home=data_home)
     resolution.write_report(conn, cited, reports_dir, ingested.snapshot_id)
     resolution.write_treatment_report(conn, cited, reports_dir, ingested.snapshot_id)
+    masked = mask_cases(conn, data_home=data_home, snapshot_id=ingested.snapshot_id)
+    write_masked_report(conn, masked, reports_dir)
     return write_report(conn, reports_dir, ingested.snapshot_id, data_home=data_home)
 
 

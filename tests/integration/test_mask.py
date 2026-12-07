@@ -90,3 +90,35 @@ def test_a_rerun_gives_the_same_rows(conn, home):
 
     assert _cases(conn) == first
     assert again.cases == 1
+
+
+def _report(conn, home, tmp_path):
+    from legal_agent.eval.mask_report import write_masked_report
+
+    mask_report = mask_cases(conn, data_home=home)
+    return write_masked_report(conn, mask_report, tmp_path / "reports")
+
+
+def test_the_report_gives_the_counts_and_a_sample(conn, home, tmp_path):
+    path = _report(conn, home, tmp_path)
+
+    text = path.read_text()
+    assert path.name.startswith("masked-") and path.suffix == ".md"
+    assert "| Cases | 1 |" in text and "| Gold Judgments | 2 |" in text
+    assert "| 2 | 1 |" in text  # Gold set size 2: one case
+    assert "| leak_name | 1 |" in text and "| too_short | 1 |" in text and "| leak_citation | 0 |" in text
+    assert "| cited_not_earlier | 1 |" in text and "| no_date | 1 |" in text
+    assert "| 2000s | 1 |" in text  # cases by decade of the Citing Judgment
+    assert "| 1990s | 2 |" in text  # Gold Judgments by decade
+    assert "| string | 2 |" in text  # Gold Judgments by resolution method
+    assert "| born_digital | 1 |" in text
+    assert "RAMESH KUMAR versus STATE OF PUNJAB" in text and "[CITATION]" in text  # the sample case
+    assert "Before the first numbered paragraph (headnote, `Case Law Reference` lists) | 1 |" in text
+    assert "Cited Judgments without text (one per paragraph and Judgment), by decade" in text
+    assert "| 2000s | 1 |" in text.split("by decade of the Cited Judgment:")[1]
+
+
+def test_two_runs_on_one_snapshot_give_the_same_file(conn, home, tmp_path):
+    first = _report(conn, home, tmp_path).read_text()
+
+    assert _report(conn, home, tmp_path).read_text() == first

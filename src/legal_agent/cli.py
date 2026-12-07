@@ -36,6 +36,7 @@ from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.disk import DiskGuard, LowDisk
 from legal_agent.eval.mask import mask_cases
+from legal_agent.eval.mask_report import write_masked_report
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
@@ -109,7 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     commands.add_parser(
         "run",
-        help=f"ingest, extract-text, clean-text and cite for English tars {_DEFAULT_TAR_YEARS}, then report",
+        help=f"ingest, extract-text, clean-text, cite and mask for English tars {_DEFAULT_TAR_YEARS},"
+        " then report",
     )
     args = parser.parse_args(argv)
 
@@ -199,6 +201,7 @@ def _clean_text(conn: psycopg.Connection, home: Path) -> int:
 def _mask(conn: psycopg.Connection, home: Path) -> int:
     migrate(conn, MIGRATIONS_DIR)
     report = mask_cases(conn, data_home=home)
+    print(f"report -> {write_masked_report(conn, report, REPORTS_DIR)}")
     print(f"masked cases -> table masked_cases (Snapshot {report.snapshot_id[:12]})")
     print(f"  {'cases':<24}{report.cases}")
     print(f"  {'gold_judgments':<24}{report.gold_judgments}")

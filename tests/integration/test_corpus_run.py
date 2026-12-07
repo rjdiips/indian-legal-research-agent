@@ -104,6 +104,15 @@ def test_the_run_cites_the_cleaned_judgments_and_writes_the_resolution_and_treat
     assert "[2017)7 SCR 326" in raws  # the one string in the mini tar's texts
 
 
+def test_the_run_builds_the_masked_cases_and_writes_their_report(conn, run):
+    report_path = run()
+
+    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM snapshots").fetchone()
+    masked = report_path.with_name(f"masked-{snapshot_id[:12]}.md")
+    assert f"Snapshot `{snapshot_id}`" in masked.read_text()
+    assert "## Sample cases" in masked.read_text()
+
+
 def test_the_report_counts_judgments_with_an_over_long_paragraph(conn, run, tmp_path):
     assert "| With a numbered paragraph over 20,000 characters | 0 |" in run().read_text()
     # A missed marker leaves a paragraph that swallows the ones after it.
