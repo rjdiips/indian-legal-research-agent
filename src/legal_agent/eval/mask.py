@@ -91,7 +91,8 @@ def _links_by_judgment(conn: psycopg.Connection):
     """(citing path, its Decision date, Text quality, {(opinion, number): [cited Judgment rows]}),
     for each Citing Judgment that has a Resolved Citation in a numbered paragraph."""
     cursor = conn.execute(
-        "SELECT DISTINCT c.citing_path, c.opinion, c.paragraph, c.cited_path, j.decision_date, j.text_quality,"
+        "SELECT DISTINCT c.citing_path, c.opinion, c.paragraph, c.cited_path, j.decision_date,"
+        " j.text_quality,"
         " k.decision_date, k.clean_text_sha256 IS NOT NULL, k.petitioner, k.respondent, k.citation"
         " FROM citations c JOIN judgments j ON j.path = c.citing_path"
         " JOIN judgments k ON k.path = c.cited_path"
