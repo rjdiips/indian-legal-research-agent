@@ -47,17 +47,9 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
             gold = _gold(cited, as_of, report)
             if not gold:
                 continue
-            start, end = _paragraph(conn, citing_path, opinion, number)
-            spans = [
-                (max(s - start, 0), min(e - start, end - start))
-                for s, e in conn.execute(
-                    "SELECT char_start, char_end FROM citations WHERE citing_path = %s AND opinion = %s"
-                    " AND paragraph = %s AND char_start < %s AND char_end > %s",
-                    [citing_path, opinion, number, end, start],
-                )
-            ]
+            paragraph_text, spans = _paragraph(conn, citing_path, opinion, number, text)
             result = mask(
-                text[start:end],
+                paragraph_text,
                 spans,
                 Gold(
                     names=tuple(n for g in gold.values() for n in g["names"]),
@@ -114,11 +106,12 @@ def _links_by_judgment(conn: psycopg.Connection):
 
 def _gold(cited: list[tuple], as_of, report: MaskReport) -> dict[str, dict]:
     gold: dict[str, dict] = {}
+    no_date = False  # no_date counts cases (paragraphs), not Cited Judgments
     for path, decided, has_text, petitioner, respondent, citation in cited:
         if not has_text:
             continue  # counted in the report by decade of the Cited Judgment
         if as_of is None or decided is None:
-            report.excluded["no_date"] += 1
+            no_date = True
         elif decided >= as_of:
             report.excluded["cited_not_earlier"] += 1
         else:
@@ -126,12 +119,35 @@ def _gold(cited: list[tuple], as_of, report: MaskReport) -> dict[str, dict]:
                 "names": [n for n in (petitioner, respondent) if n],
                 "citations": [citation] if citation else [],
             }
+    if no_date:
+        report.excluded["no_date"] += 1
+    if as_of is None:
+        return {}
     return gold
 
 
-def _paragraph(conn: psycopg.Connection, path: str, opinion: int, number: int) -> tuple[int, int]:
-    return conn.execute(
+def _paragraph(
+    conn: psycopg.Connection, path: str, opinion: int, number: int, text: str
+) -> tuple[str, list[tuple[int, int]]]:
+    """The paragraph's text and its Citation spans, as offsets into that text. A number that appears
+    in several rows of one Opinion gives all of them, joined by a newline."""
+    pieces: list[str] = []
+    spans: list[tuple[int, int]] = []
+    shift = 0
+    rows = conn.execute(
         "SELECT char_start, char_end FROM paragraphs WHERE path = %s AND opinion = %s AND number = %s"
-        " ORDER BY ordinal LIMIT 1",
+        " ORDER BY ordinal",
         [path, opinion, number],
-    ).fetchone()
+    ).fetchall()
+    for start, end in rows:
+        pieces.append(text[start:end])
+        spans += [
+            (max(s, start) - start + shift, min(e, end) - start + shift)
+            for s, e in conn.execute(
+                "SELECT char_start, char_end FROM citations WHERE citing_path = %s AND opinion = %s"
+                " AND paragraph = %s AND char_start < %s AND char_end > %s",
+                [path, opinion, number, end, start],
+            )
+        ]
+        shift += end - start + 1
+    return "\n".join(pieces), spans

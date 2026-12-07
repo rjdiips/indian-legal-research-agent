@@ -190,7 +190,13 @@ def write_report(
         *_errors(q, "clean_error", "clean_snapshot_id"),
         "",
         *(
-            ["## Disk use", "", "The app's own files and large Postgres tables and indexes.", ""]
+            [
+                "## Disk use",
+                "",
+                "The app's own files and large Postgres tables and indexes. This section changes with the"
+                " disk, not the Snapshot, so two runs can differ here.",
+                "",
+            ]
             + disk_use_lines(disk_use(conn, data_home))
             + [""]
             if data_home

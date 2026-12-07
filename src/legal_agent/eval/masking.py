@@ -18,7 +18,7 @@ MIN_WORDS = 25
 MASKER_VERSION = "1"
 
 # Between two markers: only spaces, punctuation and "and" (a Parallel citation or a list of cases).
-_JOINER = re.compile(r"(?:[\s:=;,]|\band\b)*")
+_JOINER = re.compile(r"(?:[\s:=;,]|\band\b)*", re.I)
 
 
 @dataclass(frozen=True)

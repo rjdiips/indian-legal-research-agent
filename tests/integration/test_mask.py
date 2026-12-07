@@ -19,14 +19,15 @@ FILL = (
 PLAIN = "A v. B\nThe Judgment of the Court was delivered by X, J.\n1. Nothing is cited here.\n"
 TEXT = (
     "A v. B (see [2013] 6 SCR 453)\nThe Judgment of the Court was delivered by X, J.\n"
-    f"1. {FILL} [2013] 6 SCR 453 : [2022] 9 SCR 100 apply.\n"
+    f"1. {FILL} [2013] 6 SCR 453 : [2022] 9 SCR 100, para 12, per Sikri CJ apply.\n"
     f"2. {FILL} See [1964] 3 SCR 831 on the point.\n"
     f"3. {FILL} See [1990] 1 SCR 99 on the point.\n"
     f"4. {FILL} Ramesh Kumar is the leading authority, see [2013] 6 SCR 453.\n"
-    f"5. {FILL} See [1970] 1 SCR 1 on the point.\n"
+    f"5. {FILL} See [1970] 1 SCR 1 and [1971] 1 SCR 1 on the point.\n"
     "6. Too short, see [2013] 6 SCR 453.\n"
 )
 X, Y, Z, W, V = "2013_6_453_474", "2022_9_100_120", "1964_3_831_850", "1990_1_99_120", "1970_1_1_5"
+U = "1971_1_1_5"
 OWN = {
     CITING: dict(decision_date=dt.date(2000, 1, 1)),
     X: dict(citation="[2013] 6 S.C.R. 453", decision_date=dt.date(1990, 1, 1), petitioner="RAMESH KUMAR",
@@ -35,13 +36,14 @@ OWN = {
             respondent="ORIENT LTD", title="ANIL MEHTA versus ORIENT LTD"),
     Z: dict(citation="[1964] 3 S.C.R. 831", decision_date=dt.date(2000, 1, 1)),  # same day as the citing
     V: dict(citation="[1970] 1 S.C.R. 1", decision_date=None),
+    U: dict(citation="[1971] 1 S.C.R. 1", decision_date=None),
 }  # fmt: skip
 CITED = {W: dict(citation="[1990] 1 S.C.R. 99")}  # in the metadata, no text
 
 
 @pytest.fixture
 def home(conn, tmp_path):
-    texts = {CITING: TEXT, X: PLAIN, Y: PLAIN, Z: PLAIN, V: PLAIN}
+    texts = {CITING: TEXT, X: PLAIN, Y: PLAIN, Z: PLAIN, V: PLAIN, U: PLAIN}
     home = _corpus(conn, tmp_path, texts, CITED, own=OWN)
     cite(conn, data_home=home)
     return home
@@ -77,7 +79,7 @@ def test_case_id_is_the_hash_of_path_opinion_and_paragraph(conn, home):
 def test_judgments_left_out_are_counted(conn, home):
     report = mask_cases(conn, data_home=home)
 
-    assert report.excluded == {"cited_not_earlier": 1, "no_date": 1}
+    assert report.excluded == {"cited_not_earlier": 1, "no_date": 1}  # one case, two undated cited
     assert report.dropped == {"leak_name": 1, "leak_citation": 0, "too_short": 1}
     assert not conn.execute("SELECT 1 FROM masked_cases WHERE paragraph IN (2, 3, 5)").fetchall()
 
@@ -112,6 +114,7 @@ def test_the_report_gives_the_counts_and_a_sample(conn, home, tmp_path):
     assert "| 1990s | 2 |" in text  # Gold Judgments by decade
     assert "| string | 2 |" in text  # Gold Judgments by resolution method
     assert "| born_digital | 1 |" in text
+    assert "(`para 1159, per Sikri CJ`): 1." in text
     assert "RAMESH KUMAR versus STATE OF PUNJAB" in text and "[CITATION]" in text  # the sample case
     assert "Before the first numbered paragraph (headnote, `Case Law Reference` lists) | 1 |" in text
     assert "Cited Judgments without text (one per paragraph and Judgment), by decade" in text

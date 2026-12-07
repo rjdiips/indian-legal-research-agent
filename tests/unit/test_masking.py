@@ -100,3 +100,9 @@ def test_no_kept_query_holds_a_gold_name_or_citation(noise, name, cite, add_name
         low = got.query.lower()
         assert name.lower() not in low
         assert cite.lower() not in low
+
+
+def test_and_joins_markers_in_any_case():
+    text = f"{FILLER} AIR 1964 SC 1810 And (2014) 11 SCC 560 settle it."
+    got = mask(text, spans_of(text, "AIR 1964 SC 1810", "(2014) 11 SCC 560"), Gold())
+    assert got == Masked(f"{FILLER} [CITATION] settle it.")

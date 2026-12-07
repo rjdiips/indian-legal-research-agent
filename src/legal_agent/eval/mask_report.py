@@ -14,7 +14,8 @@ from legal_agent.eval.mask import MaskReport
 from legal_agent.eval.masking import MASKER_VERSION
 
 _DECADE = "coalesce((extract(decade FROM {col}) * 10)::int || 's', 'no date')"
-_PINPOINT = r"\[CITATION\][,\s]*(?:paras?\.?|paragraphs?)\s*\d"
+# A paragraph number or a judge's name right after a marker: `para 1159`, `per Sikri CJ`.
+_PINPOINT = r"\[CITATION\][,\s]*(?:(?:paras?\.?|paragraphs?)\s*\d|per\s+[A-Z])"
 # Most exact first: a Gold Judgment cited several ways in one paragraph counts under the best.
 _METHODS = ("string", "parallel", "crosswalk", "name", "short_name", "supra")
 _SAMPLES = 5
