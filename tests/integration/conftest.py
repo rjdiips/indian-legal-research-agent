@@ -1,3 +1,4 @@
+import os
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -12,9 +13,13 @@ sys.path.insert(0, str(Path(__file__).parents[2] / "packages" / "indian-sc-judgm
 
 @pytest.fixture(scope="session")
 def postgres_url() -> Iterator[str]:
+    # Escape hatch when Docker cannot start containers: a throwaway database that may be wiped.
+    if override := os.environ.get("TEST_DATABASE_URL"):
+        yield override
+        return
     # Throwaway data: skip fsync so initdb and tests don't wait on a busy disk.
     container = (
-        PostgresContainer("pgvector/pgvector:pg17", driver=None)
+        PostgresContainer("paradedb/paradedb:0.27.1-pg17", driver=None)
         .with_env("POSTGRES_INITDB_ARGS", "--no-sync")
         .with_command("postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off")
     )

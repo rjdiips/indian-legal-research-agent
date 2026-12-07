@@ -1,8 +1,9 @@
-# Postgres 17 with pgvector. tsvector and pg_trgm are built in / contrib.
+# Postgres 17 with pgvector and pg_search (BM25), from the pinned ParadeDB image (ADR-0001).
+# `latest` is pg18: keep the exact `-pg17` tag.
 # Self-hosted Langfuse is not included yet: add it from Langfuse's own compose file when needed.
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: paradedb/paradedb:0.27.1-pg17
     environment:
       POSTGRES_USER: legal
       POSTGRES_PASSWORD: legal
