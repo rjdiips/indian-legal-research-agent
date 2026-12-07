@@ -33,6 +33,7 @@ from indian_sc_judgments_mcp.corpus.structure import Structured
 from legal_agent.clean import clean_texts
 from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
+from legal_agent.disk import DiskGuard, LowDisk
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
@@ -108,23 +109,32 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = Settings()
     home = settings.sc_judgments_home
+    guard = DiskGuard(home, settings.min_free_gb)
+    try:
+        return _dispatch(args, settings, home, guard)
+    except LowDisk as stop:
+        print(str(stop), file=sys.stderr)
+        return 3
+
+
+def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: DiskGuard) -> int:
     with psycopg.connect(settings.database_url, autocommit=True) as conn:
         if args.command == "migrate":
             applied = migrate(conn, MIGRATIONS_DIR)
             print(f"applied {len(applied)} migration(s)" + "".join(f"\n  {name}" for name in applied))
             return 0
         if args.command == "extract-text":
-            return _extract_text(conn, home, args.tar_years)
+            return _extract_text(conn, home, args.tar_years, guard)
         if args.command == "clean-text":
             return _clean_text(conn, home)
         if args.command == "cite":
             return _cite(conn, home, args.workers)
         if args.command == "report":
-            print(f"report -> {write_report(conn)}")
+            print(f"report -> {write_report(conn, data_home=home)}")
             return 0
         if args.command == "run":
             with httpx.Client() as client:
-                print(f"report -> {run_corpus(conn, client=client, data_home=home)}")
+                print(f"report -> {run_corpus(conn, client=client, data_home=home, guard=guard)}")
             return 0
 
         with httpx.Client() as client:
@@ -133,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
                 client=client,
                 data_home=home,
                 tar_years=args.tar_years,
+                guard=guard,
             )
     print(
         f"snapshot {report.snapshot_id}  ({report.objects} objects, English tars: {_span(report.tar_years)})"
@@ -148,12 +159,12 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _extract_text(conn: psycopg.Connection, home: Path, years: tuple[int, ...]) -> int:
+def _extract_text(conn: psycopg.Connection, home: Path, years: tuple[int, ...], guard: DiskGuard) -> int:
     def progress(year: int, extracted: Extracted) -> None:
         if extracted.error:
             print(f"  {year} unreadable PDF {extracted.path}: {extracted.error}", file=sys.stderr)
 
-    report = extract_text(conn, data_home=home, years=years, progress=progress)
+    report = extract_text(conn, data_home=home, years=years, progress=progress, guard=guard)
     print(f"raw text for Reporter years {_span(years)} (Snapshot {report.snapshot_id[:12]})")
     print(f"  -> {home / 'text' / 'raw'}")
     for name, value in report.counts.items():

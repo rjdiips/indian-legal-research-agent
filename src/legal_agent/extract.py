@@ -44,9 +44,11 @@ def extract_text(
     migrations_dir: Path = MIGRATIONS_DIR,
     snapshot_id: str | None = None,
     progress: Callable[[int, Extracted], None] | None = None,
+    guard: Callable[[], None] | None = None,
 ) -> ExtractReport:
     """LookupError, before extracting anything, when a year's tar isn't in the Snapshot or the
-    downloaded copy doesn't match it."""
+    downloaded copy doesn't match it. `guard` is called before each tar; an exception from it
+    (`LowDisk`) stops after the previous tar, whose results are already saved."""
     migrate(conn, migrations_dir)
     manifest = snapshot_manifest(conn, snapshot_id)
     years = tuple(sorted(set(years)))
@@ -54,6 +56,8 @@ def extract_text(
     report = ExtractReport(snapshot_id=manifest["snapshot_id"], years=years, counts={})
     latest: dict[str, Extracted] = {}  # a path in two years' tars is saved twice; the last write wins
     for year, run in runs:
+        if guard:
+            guard()
         batch: list[Extracted] = []
         for extracted in run.results:
             if extracted.path in latest:

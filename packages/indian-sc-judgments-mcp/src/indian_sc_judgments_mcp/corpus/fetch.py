@@ -15,7 +15,7 @@ Storage-agnostic (ADR-0001): returns records and paths; the caller persists the 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -69,8 +69,11 @@ def fetch_corpus(
     data_home: Path,
     tar_years: Iterable[int] = DEFAULT_TAR_YEARS,
     pacer: Pacer | None = None,
+    before_tar: Callable[[], None] | None = None,
 ) -> CorpusFetch:
-    """`tar_years` are Reporter years (bucket partitions), not Decision dates. Empty: metadata only."""
+    """`tar_years` are Reporter years (bucket partitions), not Decision dates. Empty: metadata only.
+    `before_tar` is called before each tar download; an exception from it stops the fetch (tars
+    already fetched stay on disk, so a rerun resumes)."""
     pacer = pacer or Pacer()
     data_home = Path(data_home)
     years = tuple(sorted(set(tar_years)))
@@ -90,10 +93,11 @@ def fetch_corpus(
     snapshot = Snapshot.from_listing([*metadata, *tars])
     fetcher = PoliteFetcher(client, pacer=pacer, log=data_home / "fetch_log.jsonl")
     # Metadata first (small, and enough for an ingest), then each year's index and tar.
-    fetches = [
-        fetcher.fetch(object_url(o.key), local_path(data_home, o.key), expected=o)
-        for o in [*sorted(metadata, key=lambda o: o.key), *tars]
-    ]
+    fetches = []
+    for o in [*sorted(metadata, key=lambda o: o.key), *tars]:
+        if before_tar and o.key.endswith(".tar"):
+            before_tar()
+        fetches.append(fetcher.fetch(object_url(o.key), local_path(data_home, o.key), expected=o))
     load = load_judgments_from(
         [(local_path(data_home, o.key), object_url(o.key)) for o in sorted(metadata, key=lambda o: o.key)],
         snapshot_id=snapshot.snapshot_id,

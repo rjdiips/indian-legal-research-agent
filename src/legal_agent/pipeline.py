@@ -11,7 +11,7 @@ rerun over the same Snapshot gives the same file.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import httpx
@@ -23,6 +23,7 @@ from indian_sc_judgments_mcp.corpus.download import Pacer
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS, tar_year
 from legal_agent.clean import clean_texts
 from legal_agent.db.corpus import snapshot_manifest
+from legal_agent.disk import disk_use, disk_use_lines
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 
@@ -39,20 +40,29 @@ def run_corpus(
     tar_years: Iterable[int] = DEFAULT_TAR_YEARS,
     reports_dir: Path = REPORTS_DIR,
     pacer: Pacer | None = None,
+    guard: Callable[[], None] | None = None,
 ) -> Path:
-    ingested = ingest_corpus(conn, client=client, data_home=data_home, tar_years=tar_years, pacer=pacer)
-    extract_text(conn, data_home=data_home, years=ingested.tar_years, snapshot_id=ingested.snapshot_id)
+    ingested = ingest_corpus(
+        conn, client=client, data_home=data_home, tar_years=tar_years, pacer=pacer, guard=guard
+    )
+    extract_text(
+        conn, data_home=data_home, years=ingested.tar_years, snapshot_id=ingested.snapshot_id, guard=guard
+    )
     clean_texts(conn, data_home=data_home)
     cited = cite(conn, data_home=data_home)
     resolution.write_report(conn, cited, reports_dir, ingested.snapshot_id)
     resolution.write_treatment_report(conn, cited, reports_dir, ingested.snapshot_id)
-    return write_report(conn, reports_dir, ingested.snapshot_id)
+    return write_report(conn, reports_dir, ingested.snapshot_id, data_home=data_home)
 
 
 def write_report(
-    conn: psycopg.Connection, reports_dir: Path = REPORTS_DIR, snapshot_id: str | None = None
+    conn: psycopg.Connection,
+    reports_dir: Path = REPORTS_DIR,
+    snapshot_id: str | None = None,
+    data_home: Path | None = None,
 ) -> Path:
-    """Report on Snapshot `snapshot_id`, or the latest one (by first fetch time)."""
+    """Report on Snapshot `snapshot_id`, or the latest one (by first fetch time). With `data_home`,
+    the report ends with the app's disk use by item (it changes with the disk, not the Snapshot)."""
     manifest = snapshot_manifest(conn, snapshot_id)
     snapshot_id = manifest["snapshot_id"]
     q = _Query(conn, snapshot_id)
@@ -174,6 +184,13 @@ def write_report(
         "",
         *_errors(q, "clean_error", "clean_snapshot_id"),
         "",
+        *(
+            ["## Disk use", "", "The app's own files and large Postgres tables and indexes.", ""]
+            + disk_use_lines(disk_use(conn, data_home))
+            + [""]
+            if data_home
+            else []
+        ),
     ]
     reports_dir.mkdir(parents=True, exist_ok=True)
     out = reports_dir / f"corpus-{snapshot_id[:12]}.md"

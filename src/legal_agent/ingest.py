@@ -6,7 +6,7 @@ lives in the storage-agnostic package; this module only persists it (ADR-0001).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,9 +40,12 @@ def ingest_corpus(
     tar_years: Iterable[int] = DEFAULT_TAR_YEARS,
     migrations_dir: Path = MIGRATIONS_DIR,
     pacer: Pacer | None = None,
+    guard: Callable[[], None] | None = None,
 ) -> IngestReport:
     migrate(conn, migrations_dir)
-    fetched = fetch_corpus(client=client, data_home=data_home, tar_years=tar_years, pacer=pacer)
+    fetched = fetch_corpus(
+        client=client, data_home=data_home, tar_years=tar_years, pacer=pacer, before_tar=guard
+    )
     counts = fetched.load.counts()
     with conn.transaction():
         save_snapshot(conn, fetched.snapshot, counts)

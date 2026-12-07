@@ -10,6 +10,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
+    min_free_gb: float = 100  # long commands stop cleanly below this much free disk
     database_url: str = "postgresql://legal:legal@localhost:5440/legal"
     # All app files stay inside the repo: <repo>/data/sc-judgments unless SC_JUDGMENTS_HOME is set.
     sc_judgments_home: Path = Path(__file__).resolve().parents[2] / "data" / "sc-judgments"
