@@ -13,6 +13,7 @@ legal-agent cite                              # Citations + reports/{citations,t
 legal-agent cite --workers 1                  # parse with 1 worker (default: one worker per core)
 legal-agent mask                              # Masked cases + reports/masked-<snapshot>.md
 legal-agent chunk                             # chunks and their section keys in Postgres
+legal-agent embed                             # bge-m3 vectors for the chunks, resumable
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 legal-agent run --tar-years 1950-2026         # ... for every Reporter year
@@ -33,7 +34,9 @@ from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS
 from indian_sc_judgments_mcp.corpus.structure import Structured
+from indian_sc_judgments_mcp.search.embedding import check_parity, embed_chunks, pending_texts
 from indian_sc_judgments_mcp.search.index import build_chunks
+from indian_sc_judgments_mcp.search.models import BgeM3, choose_device
 from legal_agent.clean import clean_texts
 from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
@@ -114,6 +117,12 @@ def main(argv: list[str] | None = None) -> int:
         "chunk",
         help="build the searchable chunks and their section keys from the cleaned text (rerun-safe)",
     )
+    embed = commands.add_parser(
+        "embed",
+        help="embed the chunks with bge-m3 (resumable; newest Judgments first; needs the models extra)",
+    )
+    embed.add_argument("--device", choices=["cpu", "cuda"], default=None, help="override the device rule")
+    embed.add_argument("--batch-size", type=int, default=8, help="texts in one batch (default 8)")
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     run = commands.add_parser(
         "run",
@@ -155,6 +164,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
             return _mask(conn, home)
         if args.command == "chunk":
             return _chunk(conn, home)
+        if args.command == "embed":
+            return _embed(conn, home, guard, args.device, args.batch_size)
         if args.command == "report":
             print(f"report -> {write_report(conn, data_home=home)}")
             return 0
@@ -235,6 +246,45 @@ def _chunk(conn: psycopg.Connection, home: Path) -> int:
     print(f"  {'chunks':<24}{report.chunks}")
     for path, error in report.errors.items():
         print(f"  {path}: {error}", file=sys.stderr)
+    return 0
+
+
+def _embed(
+    conn: psycopg.Connection, home: Path, guard: DiskGuard, device: str | None, batch_size: int
+) -> int:
+    migrate(conn, MIGRATIONS_DIR)
+    chosen = choose_device(device)
+    model = "bge-m3"
+
+    def make_model(where: str) -> BgeM3:
+        return BgeM3(where)
+
+    if chosen == "cuda":
+        marker = home / "embed" / f"{model}-{chosen}.ok"
+        if not marker.exists():
+            texts = pending_texts(conn, limit=100, model_name=model)
+            if texts:
+                difference = check_parity(make_model, texts)
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.write_text(f"max cosine difference {difference:.6f}\n", encoding="utf-8")
+                print(f"CPU/GPU parity: max cosine difference {difference:.6f}")
+
+    def progress(done: int, total: int, rate: float, where: str) -> None:
+        print(f"  {done}/{total} chunks  {total - done} left  {rate:.1f}/s  {where}")
+
+    report = embed_chunks(
+        conn,
+        data_home=home,
+        make_model=make_model,
+        device=chosen,
+        model_name=model,
+        batch_size=batch_size,
+        guard=guard,
+        progress=progress,
+    )
+    print(f"embedded {report.embedded} chunk(s) in {report.batches} batch(es) on {report.device}")
+    print(f"  {'seconds':<24}{report.seconds:.1f}")
+    print(f"  {'pending at start':<24}{report.pending}")
     return 0
 
 
