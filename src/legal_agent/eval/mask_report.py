@@ -41,22 +41,23 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
     )
     by_method = rows(
         "SELECT method, count(*) FROM ("
-        " SELECT m.case_id, g.path, (SELECT m2 FROM unnest(%(order)s::text[]) WITH ORDINALITY o(m2, i)"
-        "   WHERE m2 IN (SELECT c.method FROM citations c WHERE c.citing_path = m.citing_path"
-        "     AND c.opinion = m.opinion AND c.paragraph = m.paragraph AND c.cited_path = g.path)"
-        "   ORDER BY i LIMIT 1) AS method"
-        " FROM masked_cases m CROSS JOIN LATERAL unnest(m.gold) g(path) WHERE m.snapshot_id = %(s)s) t"
-        " GROUP BY method ORDER BY count(*) DESC, method",
+        " SELECT DISTINCT ON (m.case_id, g.path) c.method"
+        " FROM masked_cases m CROSS JOIN LATERAL unnest(m.gold) AS g(path)"
+        " JOIN citations c ON c.citing_path = m.citing_path AND c.opinion = m.opinion"
+        "   AND c.paragraph = m.paragraph AND c.cited_path = g.path"
+        " WHERE m.snapshot_id = %(s)s"
+        " ORDER BY m.case_id, g.path, array_position(%(order)s::text[], c.method)"
+        ") t GROUP BY method ORDER BY count(*) DESC, method",
         order=list(_METHODS),
     )
     (unnumbered_total,) = rows(
         "SELECT count(*) FROM citations WHERE paragraph IS NULL AND cited_path IS NOT NULL"
     )[0]
     (before_first,) = rows(
-        "SELECT count(*) FROM citations c WHERE c.paragraph IS NULL AND c.cited_path IS NOT NULL"
-        " AND EXISTS (SELECT 1 FROM paragraphs p WHERE p.path = c.citing_path AND p.number IS NOT NULL)"
-        " AND c.char_start < (SELECT min(p.char_start) FROM paragraphs p"
-        "   WHERE p.path = c.citing_path AND p.number IS NOT NULL)"
+        "WITH first AS (SELECT path, min(char_start) AS start FROM paragraphs"
+        " WHERE number IS NOT NULL GROUP BY path)"
+        " SELECT count(*) FROM citations c JOIN first f ON f.path = c.citing_path"
+        " WHERE c.paragraph IS NULL AND c.cited_path IS NOT NULL AND c.char_start < f.start"
     )[0]
     (no_numbered,) = rows(
         "SELECT count(*) FROM citations c WHERE c.paragraph IS NULL AND c.cited_path IS NOT NULL"
