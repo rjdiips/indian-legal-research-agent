@@ -14,7 +14,7 @@ Amended 2026-11-12: this paragraph first said the package's `corpus/` code stays
 
 Amended 2026-12-07: chunk text in Postgres is an exception to "text stays in files". The `chunks` table stores each chunk's text, because the `pg_search` BM25 index needs the text in a column. Offsets into the cleaned text stay too, so a pinpoint can be traced to the file.
 
-Amended 2026-12-07: the image moved from `pgvector/pgvector:pg17` to `paradedb/paradedb:0.27.1-pg17` (pinned; `latest` is pg18). It carries both pgvector and `pg_search`, which gives true BM25 (with IDF) next to the date filter in one SQL query. ParadeDB and `pg_search` are AGPL-3.0. That covers the database server we run, not the MIT package that connects to it over SQL. The image is built on Debian trixie, so after switching an existing data directory, check for the collation version warning and run `REINDEX DATABASE` if Postgres asks for it.
+Amended 2026-12-07: the image moved from `pgvector/pgvector:pg17` to `paradedb/paradedb:0.27.1-pg17` (pinned; `latest` is pg18). It carries both pgvector and `pg_search`, which gives true BM25 (with IDF) next to the date filter in one SQL query. `pg_search` loads only from `shared_preload_libraries`; an existing data directory keeps the old config, so `docker-compose.yml` sets `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements` on every start. ParadeDB and `pg_search` are AGPL-3.0. That covers the database server we run, not the MIT package that connects to it over SQL. The image is built on Debian trixie, so after switching an existing data directory, check for the collation version warning and run `REINDEX DATABASE` if Postgres asks for it.
 
 ## Considered options
 

@@ -12,4 +12,7 @@ services:
       - "5440:5432"
     volumes:
       - ./data/pgdata:/var/lib/postgresql/data  # all app files stay inside the repo
+    # pg_search only loads from shared_preload_libraries. The image sets this at initdb, but an
+    # existing data directory keeps its old config, so set it here for every start (ADR-0001).
+    command: postgres -c shared_preload_libraries=pg_search,pg_cron,pg_stat_statements
     # Schema comes from `legal-agent migrate`, not initdb, so applied files are tracked.
