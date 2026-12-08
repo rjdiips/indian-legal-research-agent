@@ -78,7 +78,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
     - `as_of_date`;
     - the Text quality of the Citing Judgment;
     - the Snapshot and the masker version.
-21. As an evaluator, I want `mask` to delete the Snapshot's cases and insert them again in one transaction, so that a rerun gives the same result.
+21. As an evaluator, I want `mask` to delete all cases and insert the Snapshot's cases again in one transaction, so that a rerun gives the same result. It deletes all of them because `case_id` is stable across Snapshots, so a case from an older Snapshot has the same primary key.
 22. As an evaluator, I want `reports/masked-<snapshot_id[:12]>.md` to give:
     - the number of cases and Gold Judgments;
     - the Gold set sizes (1, 2, 3, 4 or more);
@@ -182,7 +182,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 - **Commands.**
   - `legal-agent run` adds `mask` and `chunk` after `cite`.
   - `embed`, `retrieval-eval` and `parsing-eval` are separate commands, because they run for hours.
-  - The full-corpus extraction is `ingest --tar-years 1950-2026` followed by `run`.
+  - The full-corpus extraction is `ingest --tar-years 1950-2026` followed by `run --tar-years 1950-2026`. `run` reuses the Snapshot when the listing is unchanged.
 - **Pure cores, no database.**
   - The masker: paragraph text, spans and Gold names and strings in, query or drop reason out.
   - The chunker: cleaned text and paragraph offsets in, chunks out.

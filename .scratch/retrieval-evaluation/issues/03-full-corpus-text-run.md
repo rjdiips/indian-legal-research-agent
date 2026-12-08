@@ -15,7 +15,7 @@
 
 Full run on 2026-12-08, Snapshot `0aafe374b5f2` (231 English tars, 1950–2026; 18.7 GB downloaded).
 
-**The ticket command does not reach the older years.** `run` has no `--tar-years`; it always ingests and extracts the default years (2015–2026) and makes a new, smaller Snapshot. After `ingest --tar-years 1950-2026` I ran the same stages by hand: `extract-text --tar-years 1950-2026`, `clean-text`, `cite`, `mask`, `report`. The reports are named by Snapshot `0aafe374b5f2`. A later `run` would make a 2015–2026 Snapshot the latest and hide them. Follow-up: give `run` a `--tar-years` option, or change the spec to the manual chain.
+**The ticket command did not reach the older years when the run started.** `run` had no `--tar-years`; it always ingested and extracted the default years (2015–2026) and made a new, smaller Snapshot. So after `ingest --tar-years 1950-2026` I ran the same stages by hand: `extract-text --tar-years 1950-2026`, `clean-text`, `cite`, `mask`, `report`. The reports are named by Snapshot `0aafe374b5f2`. Commit `d24a3c4` adds `run --tar-years`, and the spec now names `run --tar-years 1950-2026`. A rerun would reuse this Snapshot, because the listing is unchanged.
 
 **Text.** 38,410 of 38,415 Judgments have text. Five have no English PDF: `1999_2_834_856`, `1999_2_857_879`, `2023_10_160_288`, `2023_3_30_compressed`, `S_1996_6_631_656`. There are 0 extraction errors and 0 cleaning errors. 515,019 paragraphs were found; 19,359 Judgments have numbered (Pinpoint) paragraphs. 5,180 paths were present in two years' tars; each was extracted once (the later Reporter year's tar wins).
 
@@ -40,4 +40,6 @@ The corpus is 81.8% `ocr` and 18.2% `born_digital`. Every decade before the 2010
 **Disk.** About 25.2 GB: tars 21.14 GB, raw text 1.29 GB, cleaned text 1.60 GB, database 1.13 GB (`pg_database_size`; the run report lists each table and index over 50 MB). That is about 12 GB under the spec's ~37 GB estimate. 329 GB is free on the shared disk; the estimate assumed 243 GB.
 
 **Bug found by the run and fixed.** `mask` deleted only the new Snapshot's rows. `case_id` is stable across Snapshots, so the aborted 2015–2026 run's rows collided on `masked_cases_pkey`. Commit `138cac3` deletes and rebuilds the whole table in one transaction, with a regression test.
+
+**Code review.** Five findings are fixed: `pg_search` was not preloaded on the existing data directory (`506fec5`); `run` ignored the year range (`d24a3c4`); `no_date` kept the case instead of leaving it out, and the report did not say how many Gold Judgments went with dropped cases (`6f02b5f`); table sizes left out TOAST (`03bfd7d`); and `run` did not check free disk before `cite` and `mask` (`f93802b`). The review's short-name leak example is the Citing Judgment, not a Gold Judgment: `2023_12_753_766` is *Sita Soren*, while its Gold `1991_2_741_744` is *Sub-Committee*. The strict date filter excludes the Citing Judgment, so the text does not leak an answer.
 
