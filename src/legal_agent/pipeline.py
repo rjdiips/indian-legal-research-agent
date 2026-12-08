@@ -7,7 +7,8 @@ Then `write_report` writes
 `<reports_dir>/corpus-<snapshot_id[:12]>.md` from Postgres. Judgment counts are of the Judgments
 in that Snapshot; raw text, Text quality, cleaned text, paragraphs and Bench size only where they
 were derived under it (`raw_snapshot_id`, `clean_snapshot_id`). The report has no timestamps, so a
-rerun over the same Snapshot gives the same file.
+rerun over the same Snapshot gives the same file, except the disk-use section, which changes with
+the disk.
 """
 
 from __future__ import annotations
@@ -52,9 +53,13 @@ def run_corpus(
         conn, data_home=data_home, years=ingested.tar_years, snapshot_id=ingested.snapshot_id, guard=guard
     )
     clean_texts(conn, data_home=data_home)
+    if guard:
+        guard()
     cited = cite(conn, data_home=data_home)
     resolution.write_report(conn, cited, reports_dir, ingested.snapshot_id)
     resolution.write_treatment_report(conn, cited, reports_dir, ingested.snapshot_id)
+    if guard:
+        guard()
     masked = mask_cases(conn, data_home=data_home, snapshot_id=ingested.snapshot_id)
     write_masked_report(conn, masked, reports_dir)
     return write_report(conn, reports_dir, ingested.snapshot_id, data_home=data_home)
