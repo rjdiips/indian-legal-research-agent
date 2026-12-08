@@ -79,8 +79,10 @@ def test_case_id_is_the_hash_of_path_opinion_and_paragraph(conn, home):
 def test_judgments_left_out_are_counted(conn, home):
     report = mask_cases(conn, data_home=home)
 
-    assert report.excluded == {"cited_not_earlier": 1, "no_date": 1}  # one case, two undated cited
+    assert report.excluded == {"cited_not_earlier": 1}
+    assert report.no_date_cases == 1
     assert report.dropped == {"leak_name": 1, "leak_citation": 0, "too_short": 1}
+    assert report.gold_dropped == 2  # the leak_name and too_short cases cite X
     assert not conn.execute("SELECT 1 FROM masked_cases WHERE paragraph IN (2, 3, 5)").fetchall()
 
 
@@ -126,6 +128,7 @@ def test_the_report_gives_the_counts_and_a_sample(conn, home, tmp_path):
     assert "| 2 | 1 |" in text  # Gold set size 2: one case
     assert "| leak_name | 1 |" in text and "| too_short | 1 |" in text and "| leak_citation | 0 |" in text
     assert "| cited_not_earlier | 1 |" in text and "| no_date | 1 |" in text
+    assert "Gold Judgments in the 2 cases dropped after masking: 2." in text
     assert "| 2000s | 1 |" in text  # cases by decade of the Citing Judgment
     assert "| 1990s | 2 |" in text  # Gold Judgments by decade
     assert "| string | 2 |" in text  # Gold Judgments by resolution method

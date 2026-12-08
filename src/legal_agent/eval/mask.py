@@ -24,10 +24,14 @@ class MaskReport:
     snapshot_id: str
     cases: int = 0
     gold_judgments: int = 0
+    # Gold Judgments of the cases that masking dropped. They are not in `gold_judgments`.
+    gold_dropped: int = 0
     # Cases lost to masking: leak_name, leak_citation, too_short.
     dropped: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_DROPS, 0))
+    # Cases left out because the Citing Judgment or a Gold Judgment has no Decision date.
+    no_date_cases: int = 0
     # Cited Judgments (one per paragraph and Judgment) kept out of a Gold set.
-    excluded: dict[str, int] = field(default_factory=lambda: {"cited_not_earlier": 0, "no_date": 0})
+    excluded: dict[str, int] = field(default_factory=lambda: {"cited_not_earlier": 0})
 
 
 _DROPS = ("leak_name", "leak_citation", "too_short")
@@ -58,6 +62,7 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
             )
             if isinstance(result, Dropped):
                 report.dropped[result.reason] += 1
+                report.gold_dropped += len(gold)
                 continue
             rows.append(
                 (
@@ -108,7 +113,7 @@ def _links_by_judgment(conn: psycopg.Connection):
 
 def _gold(cited: list[tuple], as_of, report: MaskReport) -> dict[str, dict]:
     gold: dict[str, dict] = {}
-    no_date = False  # no_date counts cases (paragraphs), not Cited Judgments
+    no_date = False
     for path, decided, has_text, petitioner, respondent, citation in cited:
         if not has_text:
             continue  # counted in the report by decade of the Cited Judgment
@@ -122,9 +127,8 @@ def _gold(cited: list[tuple], as_of, report: MaskReport) -> dict[str, dict]:
                 "citations": [citation] if citation else [],
             }
     if no_date:
-        report.excluded["no_date"] += 1
-    if as_of is None:
-        return {}
+        report.no_date_cases += 1
+        return {}  # story 9: no date on the Citing or a Gold Judgment leaves out the whole case
     return gold
 
 

@@ -1,10 +1,12 @@
 """The masker is a pure function: paragraph text, Citation spans and Gold names in; query or drop out."""
 
+import datetime as dt
 import re
 
 from hypothesis import given
 from hypothesis import strategies as st
 
+from legal_agent.eval.mask import MaskReport, _gold
 from legal_agent.eval.masking import Dropped, Gold, Masked, mask
 
 FILLER = (
@@ -93,9 +95,16 @@ def test_markers_do_not_count_as_words():
     st.booleans(),
     st.booleans(),
 )
-def test_no_kept_query_holds_a_gold_name_or_citation(noise, name, cite, add_name, add_cite):
-    text = f"{FILLER} {noise} {name if add_name else ''} {cite if add_cite else ''} {FILLER}"
-    got = mask(text, [], Gold(names=(name,), citations=(cite,)))
+def test_no_kept_query_holds_a_gold_name_or_citation(noise, name, cite, mask_name, mask_cite):
+    text = f"{FILLER} {noise} {name} {cite} {FILLER}"
+    start_name = len(FILLER) + 1 + len(noise) + 1
+    start_cite = start_name + len(name) + 1
+    spans = []
+    if mask_name:
+        spans.append((start_name, start_name + len(name)))
+    if mask_cite:
+        spans.append((start_cite, start_cite + len(cite)))
+    got = mask(text, spans, Gold(names=(name,), citations=(cite,)))
     if isinstance(got, Masked):
         low = got.query.lower()
         assert name.lower() not in low
@@ -106,3 +115,18 @@ def test_and_joins_markers_in_any_case():
     text = f"{FILLER} AIR 1964 SC 1810 And (2014) 11 SCC 560 settle it."
     got = mask(text, spans_of(text, "AIR 1964 SC 1810", "(2014) 11 SCC 560"), Gold())
     assert got == Masked(f"{FILLER} [CITATION] settle it.")
+
+
+def test_an_undated_gold_judgment_leaves_out_the_whole_case():
+    report = MaskReport("snapshot")
+    gold = _gold(
+        [
+            ("dated", dt.date(1990, 1, 1), True, "A", "B", None),
+            ("undated", None, True, "C", "D", None),
+        ],
+        dt.date(2000, 1, 1),
+        report,
+    )
+
+    assert gold == {}
+    assert report.no_date_cases == 1

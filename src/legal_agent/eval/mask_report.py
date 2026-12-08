@@ -97,9 +97,17 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         *table(("Gold set size", "Cases"), [(("4+" if n == 4 else n), c) for n, c in sizes]),
         "## Left out",
         "",
-        "Cases dropped after masking:",
+        "Cases left out:",
         "",
-        *table(("Reason", "Cases"), list(mask_report.dropped.items())),
+        *table(
+            ("Reason", "Cases"),
+            [*mask_report.dropped.items(), ("no_date", mask_report.no_date_cases)],
+        ),
+        "`no_date` means the Citing Judgment or a Gold Judgment has no Decision date.",
+        "",
+        f"Gold Judgments in the {sum(mask_report.dropped.values())} cases dropped after masking:"
+        f" {mask_report.gold_dropped}. The Gold Judgments above are only those of kept cases.",
+        "",
         "Cited Judgments kept out of a Gold set (one per paragraph and Judgment). `cited_not_earlier` is a"
         " Resolution error: a Judgment cannot cite a later one.",
         "",
@@ -164,7 +172,7 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         lines += [
             f"### `{case_id}` ({citing}, paragraph {paragraph})",
             "",
-            f"> {query}",
+            _quote(query),
             "",
             "Gold: " + "; ".join(titles),
             "",
@@ -173,3 +181,10 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
     out = reports_dir / f"masked-{s[:12]}.md"
     out.write_text("\n".join(lines))
     return out
+
+
+def _quote(query: str, limit: int = 1_000) -> str:
+    """A bounded blockquote: cap very long paragraphs and prefix every line, so a newline in a
+    multi-row paragraph keeps the Markdown quote."""
+    text = query if len(query) <= limit else query[:limit].rstrip() + "…"
+    return "\n".join(f"> {line}" for line in text.splitlines())
