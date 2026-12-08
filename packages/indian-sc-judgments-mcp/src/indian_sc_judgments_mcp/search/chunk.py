@@ -20,6 +20,7 @@ MAX_WORDS = 400
 # A sentence ends after `.`, `!` or `?`, a closing mark, and whitespace, before a capital letter,
 # digit or opening quote. Abbreviations such as `J.` or `s.` do not end a sentence.
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]?\s+(?=[\"'(\[]?[A-Z0-9])")
+_WORD = re.compile(r"\S+")
 _ABBREVIATIONS = frozenset(
     {
         "j", "jj", "cj", "cji", "v", "vs", "no", "nos", "s", "sec", "art", "article", "para",
@@ -73,6 +74,8 @@ def chunk_judgment(text: str, paragraphs: list[Span]) -> list[Chunk]:
             found.append(Chunk(1, numbered[0].opinion, None, "headnote", *headnote))
         for paragraph in numbered:
             for start, end in _windows(text, paragraph.start, paragraph.end):
+                if end <= start:  # a split at whitespace must not make an empty chunk
+                    continue
                 found.append(
                     Chunk(
                         len(found) + 1,
@@ -116,7 +119,8 @@ def _sentences(text: str, start: int, end: int) -> list[tuple[int, int]]:
 
 
 def _words(text: str, start: int, end: int) -> list[tuple[int, int]]:
-    return [(m.start(), m.end()) for m in re.finditer(r"\S+", text[start:end])]
+    """Word spans as absolute offsets into `text`."""
+    return [(m.start(), m.end()) for m in _WORD.finditer(text, start, end)]
 
 
 def _windows(text: str, start: int, end: int) -> list[tuple[int, int]]:

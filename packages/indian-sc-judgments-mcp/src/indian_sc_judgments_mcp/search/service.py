@@ -37,36 +37,48 @@ async def search_judgments(
     channels: Sequence[Channel] | None = None,
     channel_names: Sequence[str] | None = None,
     limit: int = 50,
+    chunk_limit: int | None = None,
     k: int = 60,
     graph_expansion: bool = False,
     reranker: Reranker | None = None,
 ) -> SearchResult:
     """Search for Judgments decided strictly before `as_of_date`."""
     timings: dict[str, float] = {}
-    if channels is None:
+    paging = channels is None
+    if paging:
         if not dsn:
             raise ValueError("search_judgments needs `dsn` when no fake channels are given")
-        channels = _channels(query, as_of_date, mode, dsn, embed)
         channel_names = channel_names or (
             ("bm25",) if mode == "bm25" else ("bm25", "dense", "exact")
         )
+        chunks = chunk_limit or max(limit * 4, 200)
+        max_chunks = max(chunks, limit * 40)
     if channel_names:
         names = list(channel_names)
-    elif mode == "bm25" and len(channels) == 1:
+    elif mode == "bm25" and len(channels or []) == 1:
         names = ["bm25"]
     else:
-        names = [f"channel {i}" for i in range(1, len(channels) + 1)]
+        names = [f"channel {i}" for i in range(1, len(channels or []) + 1)]
 
-    started = time.perf_counter()
-    rankings = await asyncio.gather(
-        *(_timed(name, channel(), timings) for name, channel in zip(names, channels, strict=False))
-    )
-    timings["channels"] = time.perf_counter() - started
+    while True:
+        active = (
+            _channels(query, as_of_date, mode, dsn, embed, chunks)  # type: ignore[arg-type]
+            if paging
+            else channels
+        )
+        started = time.perf_counter()
+        rankings = await asyncio.gather(
+            *(_timed(name, channel(), timings) for name, channel in zip(names, active or [], strict=False))
+        )
+        timings["channels"] = timings.get("channels", 0.0) + (time.perf_counter() - started)
 
-    started = time.perf_counter()
-    fused = fuse_chunks(rankings, k)
-    judgments = assemble_judgments(fused)
-    timings["fusion"] = time.perf_counter() - started
+        started = time.perf_counter()
+        fused = fuse_chunks(rankings, k)
+        judgments = assemble_judgments(fused)
+        timings["fusion"] = timings.get("fusion", 0.0) + (time.perf_counter() - started)
+        if not paging or len(judgments) >= limit or chunks >= max_chunks:
+            break
+        chunks *= 2
 
     if graph_expansion:
         if not dsn:
@@ -102,7 +114,7 @@ async def _timed(name: str, work: Awaitable[list[ChunkHit]], timings: dict[str, 
     try:
         return await work
     finally:
-        timings[name] = time.perf_counter() - started
+        timings[name] = timings.get(name, 0.0) + (time.perf_counter() - started)
 
 
 def _channels(
@@ -111,6 +123,7 @@ def _channels(
     mode: Mode,
     dsn: str,
     embed: Callable[[str], Sequence[float]] | None,
+    chunk_limit: int = 200,
 ) -> list[Channel]:
     def channel(fn) -> Channel:
         async def run() -> list[ChunkHit]:
@@ -118,7 +131,7 @@ def _channels(
 
         return run
 
-    channels = [channel(lambda conn: bm25.search(conn, query, as_of_date))]
+    channels = [channel(lambda conn: bm25.search(conn, query, as_of_date, limit=chunk_limit))]
     if mode == "bm25":
         return channels
     if embed is None:
@@ -126,14 +139,14 @@ def _channels(
 
     def dense_channel() -> list[ChunkHit]:
         vector = embed(query)
-        return _with_connection(dsn, lambda conn: dense.search(conn, vector, as_of_date))
+        return _with_connection(dsn, lambda conn: dense.search(conn, vector, as_of_date, limit=chunk_limit))
 
     async def run_dense() -> list[ChunkHit]:
         return await asyncio.to_thread(dense_channel)
 
     channels += [
         run_dense,
-        channel(lambda conn: exact.search(conn, query, as_of_date)),
+        channel(lambda conn: exact.search(conn, query, as_of_date, limit=chunk_limit)),
     ]
     return channels
 

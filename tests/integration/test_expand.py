@@ -66,3 +66,12 @@ def test_a_neighbour_already_in_the_pool_is_not_added_twice(conn, home):
     expanded = expand(conn, [JudgmentHit(CITING, 1.0, ()), JudgmentHit(D, 0.5, ())], dt.date(2005, 1, 1))
 
     assert [j.path for j in expanded].count(D) == 1
+
+
+def test_a_repeated_link_counts_one_top_judgment(conn, home):
+    _link(conn, CITING, D)  # A already links to D once; a verbose Judgment links twice
+
+    expanded = expand(conn, [JudgmentHit(CITING, 1.0, ()), JudgmentHit(B, 0.5, ())], dt.date(2005, 1, 1))
+
+    added = next(j for j in expanded if j.path == D)
+    assert added.score == 2  # A and B, not three mention rows

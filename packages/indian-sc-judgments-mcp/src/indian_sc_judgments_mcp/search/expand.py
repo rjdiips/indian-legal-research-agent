@@ -35,13 +35,14 @@ def expand(
     rows = conn.execute(
         "WITH top_paths AS (SELECT unnest(%s::text[]) AS path),"
         " links AS ("
-        "   SELECT c.cited_path AS neighbour FROM citations c"
+        "   SELECT c.citing_path AS from_path, c.cited_path AS neighbour FROM citations c"
         "   JOIN top_paths t ON t.path = c.citing_path WHERE c.cited_path IS NOT NULL"
-        "   UNION ALL"
-        "   SELECT c.citing_path FROM citations c"
+        "   UNION"
+        "   SELECT c.cited_path AS from_path, c.citing_path AS neighbour FROM citations c"
         "   JOIN top_paths t ON t.path = c.cited_path"
         " )"
-        " SELECT l.neighbour, count(*) FROM links l JOIN judgments j ON j.path = l.neighbour"
+        " SELECT l.neighbour, count(DISTINCT l.from_path) FROM links l"
+        " JOIN judgments j ON j.path = l.neighbour"
         " WHERE j.decision_date IS NOT NULL AND j.decision_date < %s"
         " AND NOT (l.neighbour = ANY(%s))"
         " GROUP BY l.neighbour ORDER BY count(*) DESC, l.neighbour LIMIT %s",

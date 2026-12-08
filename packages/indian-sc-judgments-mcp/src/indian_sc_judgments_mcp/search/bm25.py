@@ -71,7 +71,7 @@ def search(
     max_terms: int | None = None,
 ) -> list[ChunkHit]:
     """The best `limit` chunks decided strictly before `as_of_date`, by BM25 score."""
-    stats = _idf_stats(conn, max_terms is not None)
+    stats = _idf_stats(conn, bool(max_terms))
     terms = query_terms(
         query,
         max_terms=max_terms,
@@ -99,7 +99,8 @@ def _idf_stats(
     if not wanted:
         return None
     rows = conn.execute(
-        "SELECT word, ndoc FROM ts_stat('SELECT text FROM chunks')"
+        "SELECT word, ndoc FROM ts_stat(%s)",
+        ["SELECT to_tsvector('simple', text) FROM chunks"],
     ).fetchall()
     (total,) = conn.execute("SELECT count(*) FROM chunks").fetchone()
     return {word: ndoc for word, ndoc in rows}, total

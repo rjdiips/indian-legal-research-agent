@@ -99,3 +99,42 @@ def test_search_judgments_hybrid_runs_all_three_channels(conn, home, postgres_ur
 
     assert CITING in {j.path for j in result.judgments}
     assert {"bm25", "dense", "exact", "channels", "fusion"} <= set(result.timings)
+
+
+def test_the_idf_setting_keeps_the_rarest_term_at_the_seam(conn, home):
+    ids = [row[0] for row in conn.execute("SELECT chunk_id FROM chunks ORDER BY chunk_id")]
+    for chunk_id, text in zip(
+        ids, ["commonword commonword", "commonword commonword", "commonword rareword"], strict=False
+    ):
+        conn.execute("UPDATE chunks SET text = %s WHERE chunk_id = %s", [text, chunk_id])
+
+    hits = search(conn, "commonword rareword", dt.date(2015, 1, 1), max_terms=1)
+
+    assert [h.text for h in hits] == ["commonword rareword"]
+
+
+def test_search_judgments_returns_fifty_judgments_when_fifty_match(conn, tmp_path, postgres_url):
+    import asyncio
+
+    from indian_sc_judgments_mcp.search.index import build_chunks
+    from indian_sc_judgments_mcp.search.service import search_judgments
+
+    texts = {
+        f"2099_1_{i + 1}_20": (
+            "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+            "1. The rare word zyzzyva is in this paragraph.\n"
+            "2. The rare word zyzzyva is also in this paragraph.\n"
+        )
+        for i in range(60)
+    }
+    home = _corpus(
+        conn, tmp_path, texts, {}, own={path: dict(decision_date=dt.date(1990, 1, 1)) for path in texts}
+    )
+    build_chunks(conn, data_home=home)
+
+    result = asyncio.run(
+        search_judgments("zyzzyva", dt.date(2005, 1, 1), mode="bm25", dsn=postgres_url, limit=50)
+    )
+
+    assert len(result.judgments) == 50
+    assert len({j.path for j in result.judgments}) == 50

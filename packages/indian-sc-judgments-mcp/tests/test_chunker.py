@@ -67,3 +67,23 @@ def test_opinions_are_kept_on_the_chunks():
     )
 
     assert [c.opinion for c in chunks] == [1, 2]
+
+
+def test_a_long_single_sentence_keeps_absolute_offsets_and_covers_the_paragraph():
+    body = "First sentence is short. " + " ".join(f"word{i}" for i in range(500)) + "."
+    text = "A headnote.\n" + body
+    start = len("A headnote.\n")
+    chunks = chunk_judgment(text, [para(1, 1, start, len(text))])
+
+    body_chunks = [c for c in chunks if c.section == "body"]
+    assert len(body_chunks) >= 2
+    assert all(text[c.start : c.end] == c.text for c in chunks)
+    assert body_chunks[0].start == start
+    assert body_chunks[-1].end == len(text)
+    assert " ".join(c.text for c in body_chunks).split() == body.split()
+
+
+def test_no_chunk_has_an_empty_text():
+    text = "   "
+    assert chunk_judgment(text, [para(1, 1, 0, len(text))]) == []
+

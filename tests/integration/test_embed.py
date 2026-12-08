@@ -145,3 +145,23 @@ def test_parity_accepts_close_vectors_and_rejects_far_ones():
     check_parity(lambda device: Close(), ["one"])  # no raise
     with pytest.raises(RuntimeError):
         check_parity(lambda device: Close() if device == "cuda" else Far(), ["one"])
+
+
+def test_a_chunker_version_bump_reembeds_once(conn, home, monkeypatch):
+    from indian_sc_judgments_mcp.search import embedding, index
+
+    _run(conn, home)
+    monkeypatch.setattr(index, "CHUNKER_VERSION", "2")
+    monkeypatch.setattr(embedding, "CHUNKER_VERSION", "2")
+
+    build_chunks(conn, data_home=home)
+    assert {version for (version,) in conn.execute("SELECT chunker_version FROM chunks")} == {"2"}
+    assert all(
+        embedding is None
+        for (embedding,) in conn.execute("SELECT embedding FROM chunks")
+    )
+
+    first, _ = _run(conn, home)
+    second, model = _run(conn, home)
+    assert first.embedded == len(_vectors(conn))
+    assert second.embedded == 0 and model.texts == []

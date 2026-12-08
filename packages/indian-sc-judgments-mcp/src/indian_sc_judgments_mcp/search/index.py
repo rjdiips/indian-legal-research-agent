@@ -97,7 +97,7 @@ def build_chunks(
             + ", ".join(
                 f"{c} = EXCLUDED.{c}"
                 for c in _COLUMNS
-                if c not in ("chunk_id", "text", "chunker_version")
+                if c not in ("chunk_id", "text")
             )
         )
     return report
