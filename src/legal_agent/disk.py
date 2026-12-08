@@ -48,8 +48,8 @@ def tree_bytes(path: Path) -> int:
 
 
 def disk_use(conn: psycopg.Connection, data_home: Path, min_bytes: int = _LARGE_TABLE) -> dict[str, int]:
-    """Bytes by item: tars, raw text, cleaned text, and each large Postgres table and index.
-    The one function the run report and the retrieval report share."""
+    """Bytes by item: tars, raw text, cleaned text, and each large Postgres table (with its TOAST)
+    and index. The one function the run report and the retrieval report share."""
     home = Path(data_home)
     tars = sum(f.stat().st_size for f in (home / "raw").rglob("*.tar") if f.is_file())
     use = {
@@ -58,11 +58,12 @@ def disk_use(conn: psycopg.Connection, data_home: Path, min_bytes: int = _LARGE_
         "cleaned text": tree_bytes(home / "text" / "clean"),
     }
     rows = conn.execute(
-        "SELECT c.relname, CASE c.relkind WHEN 'i' THEN 'index' ELSE 'table' END,"
-        " pg_relation_size(c.oid)"
+        "SELECT c.relname, CASE c.relkind WHEN 'i' THEN 'index' ELSE 'table' END AS kind,"
+        " CASE c.relkind WHEN 'i' THEN pg_relation_size(c.oid) ELSE pg_table_size(c.oid) END AS size"
         " FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
-        " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'i') AND pg_relation_size(c.oid) >= %s"
-        " ORDER BY pg_relation_size(c.oid) DESC, c.relname",
+        " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'i')"
+        " AND (CASE c.relkind WHEN 'i' THEN pg_relation_size(c.oid) ELSE pg_table_size(c.oid) END) >= %s"
+        " ORDER BY size DESC, kind, c.relname",
         [min_bytes],
     ).fetchall()
     for name, kind, size in rows:
