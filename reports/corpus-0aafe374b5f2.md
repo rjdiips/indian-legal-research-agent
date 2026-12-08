@@ -85,9 +85,10 @@ The app's own files and large Postgres tables and indexes. This section changes 
 | tars | 21.14 GB |
 | raw text | 1.29 GB |
 | cleaned text | 1.60 GB |
-| postgres table citations | 384.3 MB |
-| postgres table treatments | 107.2 MB |
-| postgres table masked_cases | 95.1 MB |
-| postgres table judgments | 76.2 MB |
+| postgres table citations | 384.5 MB |
+| postgres table masked_cases | 261.0 MB |
+| postgres table treatments | 107.1 MB |
+| postgres table paragraphs | 104.0 MB |
+| postgres table judgments | 76.3 MB |
 | postgres index citations_pkey | 62.6 MB |
 | postgres index treatments_citation_id_source_key | 62.5 MB |
