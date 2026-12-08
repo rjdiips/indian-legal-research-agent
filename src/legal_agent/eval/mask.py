@@ -68,7 +68,9 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
             report.gold_judgments += len(gold)
     report.cases = len(rows)
     with conn.transaction():
-        conn.execute("DELETE FROM masked_cases WHERE snapshot_id = %s", [snapshot_id])
+        # `case_id` is stable across Snapshots (story 19), so an older run's row has the same primary
+        # key. Rebuild the whole table: keeping another Snapshot's rows would collide or leave stale cases.
+        conn.execute("DELETE FROM masked_cases")
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO masked_cases (case_id, citing_path, opinion, paragraph, as_of_date, query,"

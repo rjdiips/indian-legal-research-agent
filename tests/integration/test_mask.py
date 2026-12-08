@@ -94,6 +94,22 @@ def test_a_rerun_gives_the_same_rows(conn, home):
     assert again.cases == 1
 
 
+def test_a_case_from_an_older_snapshot_does_not_block_the_rerun(conn, home):
+    # case_id is stable across Snapshots, so an older run's row has the same primary key.
+    mask_cases(conn, data_home=home)
+    conn.execute(
+        "INSERT INTO snapshots (snapshot_id, fetched_at, manifest)"
+        " VALUES ('older-snapshot', now() - interval '1 day', '{}'::jsonb)"
+    )
+    conn.execute("UPDATE masked_cases SET snapshot_id = 'older-snapshot'")
+
+    again = mask_cases(conn, data_home=home)
+
+    assert again.cases == 1
+    (snapshot_id,) = conn.execute("SELECT snapshot_id FROM masked_cases").fetchone()
+    assert snapshot_id != "older-snapshot"
+
+
 def _report(conn, home, tmp_path):
     from legal_agent.eval.mask_report import write_masked_report
 
