@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] HNSW with m 16, ef_construction 64, ef_search 100 and `hnsw.iterative_scan = relaxed_order`.
-- [ ] Under a strict date filter that removes most rows, the channel still returns 50 results when 50 exist.
-- [ ] An exact mode gives the true nearest chunks, for the comparison in ticket 15.
-- [ ] Tests come first, at the Postgres seam, with small fixed vectors, not the model.
+- [x] HNSW with m 16, ef_construction 64, ef_search 100 and `hnsw.iterative_scan = relaxed_order`.
+- [x] Under a strict date filter that removes most rows, the channel still returns 50 results when 50 exist.
+- [x] An exact mode gives the true nearest chunks, for the comparison in ticket 15.
+- [x] Tests come first, at the Postgres seam, with small fixed vectors, not the model.

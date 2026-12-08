@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] A query that holds a resolvable citation string returns that Judgment first, if it was decided before `as_of_date`.
-- [ ] A query that mentions "Sec. 438 Cr.P.C." returns chunks with the key `crpc-1973:438`, under the date filter.
-- [ ] A query with neither returns no results, not an error.
-- [ ] Tests come first, at the Postgres seam.
+- [x] A query that holds a resolvable citation string returns that Judgment first, if it was decided before `as_of_date`.
+- [x] A query that mentions "Sec. 438 Cr.P.C." returns chunks with the key `crpc-1973:438`, under the date filter.
+- [x] A query with neither returns no results, not an error.
+- [x] Tests come first, at the Postgres seam.

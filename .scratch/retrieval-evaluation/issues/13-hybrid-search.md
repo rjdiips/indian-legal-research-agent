@@ -6,9 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] The three channels run concurrently (plain async code).
-- [ ] RRF with k = 60 is a pure function with unit tests.
-- [ ] A Judgment's rank comes from its best chunk. The result holds Judgments, each with its best chunks.
-- [ ] BM25-only mode needs no model (G7).
-- [ ] `src/legal_agent/retrieval/` is deleted, and nothing imports it.
-- [ ] Tests come first, with fake channel results.
+- [x] The three channels run concurrently (plain async code).
+- [x] RRF with k = 60 is a pure function with unit tests.
+- [x] A Judgment's rank comes from its best chunk. The result holds Judgments, each with its best chunks.
+- [x] BM25-only mode needs no model (G7).
+- [x] `src/legal_agent/retrieval/` is deleted, and nothing imports it.
+- [x] Tests come first, with fake channel results.

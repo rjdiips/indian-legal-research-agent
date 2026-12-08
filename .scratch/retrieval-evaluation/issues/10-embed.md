@@ -6,10 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] Newest Judgments first. Commit after each batch. Skip chunks that already have a vector for the current model and `chunker_version`. A stop at any point loses at most one batch.
-- [ ] The device rule: GPU when at least 3 GB is free, batches of 8 at 512 tokens; on out-of-memory, halve the batch, then continue on CPU. CPU at `nice` on 16 threads. `--device cpu|cuda` overrides it.
-- [ ] Before the first run on a device: 100 chunks embedded on CPU and GPU differ in cosine score by less than 0.001, or the command stops.
-- [ ] The disk guard from ticket 02 is checked before each batch.
-- [ ] It never starts, stops or reconfigures another process.
-- [ ] Progress shows chunks done, chunks left, chunks a second and the device.
-- [ ] The model sits behind an interface. Tests use a fake model. Tests come first.
+- [x] Newest Judgments first. Commit after each batch. Skip chunks that already have a vector for the current model and `chunker_version`. A stop at any point loses at most one batch.
+- [x] The device rule: GPU when at least 3 GB is free, batches of 8 at 512 tokens; on out-of-memory, halve the batch, then continue on CPU. CPU at `nice` on 16 threads. `--device cpu|cuda` overrides it.
+- [x] Before the first run on a device: 100 chunks embedded on CPU and GPU differ in cosine score by less than 0.001, or the command stops.
+- [x] The disk guard from ticket 02 is checked before each batch.
+- [x] It never starts, stops or reconfigures another process.
+- [x] Progress shows chunks done, chunks left, chunks a second and the device.
+- [x] The model sits behind an interface. Tests use a fake model. Tests come first.
