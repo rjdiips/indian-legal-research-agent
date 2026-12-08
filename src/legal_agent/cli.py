@@ -14,6 +14,7 @@ legal-agent cite --workers 1                  # parse with 1 worker (default: on
 legal-agent mask                              # Masked cases + reports/masked-<snapshot>.md
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
+legal-agent run --tar-years 1950-2026         # ... for every Reporter year
 """
 
 from __future__ import annotations
@@ -108,10 +109,17 @@ def main(argv: list[str] | None = None) -> int:
         help="build the Masked retrieval cases from the Citations (rerun-safe) and write reports/masked-*.md",
     )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
-    commands.add_parser(
+    run = commands.add_parser(
         "run",
-        help=f"ingest, extract-text, clean-text, cite and mask for English tars {_DEFAULT_TAR_YEARS},"
-        " then report",
+        help=f"ingest, extract-text, clean-text, cite and mask for English tars, then report"
+        f" (default {_DEFAULT_TAR_YEARS})",
+    )
+    run.add_argument(
+        "--tar-years",
+        type=tar_years,
+        default=tar_years(_DEFAULT_TAR_YEARS),
+        metavar="FROM-TO|YEAR",
+        help=f"Reporter years whose English tar to ingest and extract (default {_DEFAULT_TAR_YEARS})",
     )
     args = parser.parse_args(argv)
 
@@ -144,7 +152,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
             return 0
         if args.command == "run":
             with httpx.Client() as client:
-                print(f"report -> {run_corpus(conn, client=client, data_home=home, guard=guard)}")
+                path = run_corpus(conn, client=client, data_home=home, guard=guard, tar_years=args.tar_years)
+            print(f"report -> {path}")
             return 0
 
         with httpx.Client() as client:
