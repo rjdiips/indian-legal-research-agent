@@ -12,6 +12,7 @@ legal-agent clean-text                        # cleaned text, Pinpoint paragraph
 legal-agent cite                              # Citations + reports/{citations,treatments}-<snapshot>.md
 legal-agent cite --workers 1                  # parse with 1 worker (default: one worker per core)
 legal-agent mask                              # Masked cases + reports/masked-<snapshot>.md
+legal-agent chunk                             # chunks and their section keys in Postgres
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # all of the above for the default years, then the report
 legal-agent run --tar-years 1950-2026         # ... for every Reporter year
@@ -32,6 +33,7 @@ from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.extract import Extracted
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS
 from indian_sc_judgments_mcp.corpus.structure import Structured
+from indian_sc_judgments_mcp.search.index import build_chunks
 from legal_agent.clean import clean_texts
 from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
@@ -108,6 +110,10 @@ def main(argv: list[str] | None = None) -> int:
         "mask",
         help="build the Masked retrieval cases from the Citations (rerun-safe) and write reports/masked-*.md",
     )
+    commands.add_parser(
+        "chunk",
+        help="build the searchable chunks and their section keys from the cleaned text (rerun-safe)",
+    )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     run = commands.add_parser(
         "run",
@@ -147,6 +153,8 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
             return _cite(conn, home, args.workers)
         if args.command == "mask":
             return _mask(conn, home)
+        if args.command == "chunk":
+            return _chunk(conn, home)
         if args.command == "report":
             print(f"report -> {write_report(conn, data_home=home)}")
             return 0
@@ -216,6 +224,17 @@ def _mask(conn: psycopg.Connection, home: Path) -> int:
     print(f"  {'gold_judgments':<24}{report.gold_judgments}")
     for name, value in {**report.dropped, **report.excluded}.items():
         print(f"  {name:<24}{value}")
+    return 0
+
+
+def _chunk(conn: psycopg.Connection, home: Path) -> int:
+    migrate(conn, MIGRATIONS_DIR)
+    report = build_chunks(conn, data_home=home)
+    print(f"chunks -> table chunks (Snapshot {report.snapshot_id[:12]})")
+    print(f"  {'judgments':<24}{report.judgments}")
+    print(f"  {'chunks':<24}{report.chunks}")
+    for path, error in report.errors.items():
+        print(f"  {path}: {error}", file=sys.stderr)
     return 0
 
 

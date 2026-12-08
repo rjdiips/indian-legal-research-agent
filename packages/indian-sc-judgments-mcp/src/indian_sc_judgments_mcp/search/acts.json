@@ -1,0 +1,30 @@
+{
+  "dataset": {
+    "title": "Annotated Central Acts",
+    "record_id": "5088102",
+    "url": "https://zenodo.org/records/5088102",
+    "note": "Only Act titles are used, to build section keys. The statutes text is not part of this spec."
+  },
+  "acts": [
+    {"title": "Constitution of India", "short_forms": ["Constitution", "Constitution of India"], "key": "constitution"},
+    {"title": "Code of Criminal Procedure, 1973", "short_forms": ["CrPC", "Cr.P.C.", "Criminal Procedure Code", "Code of Criminal Procedure"], "key": "crpc-1973"},
+    {"title": "Indian Penal Code, 1860", "short_forms": ["IPC", "I.P.C.", "Indian Penal Code"], "key": "ipc-1860"},
+    {"title": "Code of Civil Procedure, 1908", "short_forms": ["CPC", "C.P.C.", "Civil Procedure Code", "Code of Civil Procedure"], "key": "cpc-1908"},
+    {"title": "Bharatiya Nyaya Sanhita, 2023", "short_forms": ["BNS", "Bharatiya Nyaya Sanhita"], "key": "bns-2023"},
+    {"title": "Bharatiya Nagarik Suraksha Sanhita, 2023", "short_forms": ["BNSS", "Bharatiya Nagarik Suraksha Sanhita"], "key": "bnss-2023"},
+    {"title": "Bharatiya Sakshya Adhiniyam, 2023", "short_forms": ["BSA", "Bharatiya Sakshya Adhiniyam"], "key": "bsa-2023"},
+    {"title": "Indian Evidence Act, 1872", "short_forms": ["Evidence Act", "Indian Evidence Act"], "key": "evidence-1872"},
+    {"title": "Companies Act, 2013", "short_forms": ["Companies Act"], "key": "companies-2013"},
+    {"title": "Indian Contract Act, 1872", "short_forms": ["Contract Act", "Indian Contract Act"], "key": "contract-1872"},
+    {"title": "Transfer of Property Act, 1882", "short_forms": ["Transfer of Property Act", "TP Act"], "key": "transfer-of-property-1882"},
+    {"title": "Limitation Act, 1963", "short_forms": ["Limitation Act"], "key": "limitation-1963"},
+    {"title": "Hindu Marriage Act, 1955", "short_forms": ["Hindu Marriage Act"], "key": "hindu-marriage-1955"},
+    {"title": "Motor Vehicles Act, 1988", "short_forms": ["Motor Vehicles Act"], "key": "motor-vehicles-1988"},
+    {"title": "Income-tax Act, 1961", "short_forms": ["Income-tax Act", "Income Tax Act"], "key": "income-tax-1961"},
+    {"title": "Arbitration and Conciliation Act, 1996", "short_forms": ["Arbitration Act", "Arbitration and Conciliation Act"], "key": "arbitration-1996"},
+    {"title": "Protection of Women from Domestic Violence Act, 2005", "short_forms": ["Domestic Violence Act", "DV Act"], "key": "domestic-violence-2005"},
+    {"title": "Scheduled Castes and Scheduled Tribes (Prevention of Atrocities) Act, 1989", "short_forms": ["Atrocities Act", "SC/ST Act"], "key": "atrocities-1989"},
+    {"title": "Negotiable Instruments Act, 1881", "short_forms": ["Negotiable Instruments Act", "NI Act"], "key": "negotiable-instruments-1881"},
+    {"title": "Right to Information Act, 2005", "short_forms": ["Right to Information Act", "RTI Act"], "key": "right-to-information-2005"}
+  ]
+}

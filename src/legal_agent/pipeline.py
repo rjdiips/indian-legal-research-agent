@@ -1,6 +1,6 @@
 """The whole corpus pipeline in one call, and its run report (issue 05).
 
-`run_corpus` chains ingest, raw text extraction, cleaning, `cite` and `mask`, and writes the
+`run_corpus` chains ingest, raw text extraction, cleaning, `cite`, `mask` and `chunk`, and writes the
 Resolution report (`citations-<snapshot_id[:12]>.md`), the Treatment report
 (`treatments-<snapshot_id[:12]>.md`) and the Masked-case report (`masked-<snapshot_id[:12]>.md`).
 Then `write_report` writes
@@ -23,6 +23,7 @@ from indian_sc_judgments_mcp.citations import report as resolution
 from indian_sc_judgments_mcp.citations.run import cite
 from indian_sc_judgments_mcp.corpus.download import Pacer
 from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS, tar_year
+from indian_sc_judgments_mcp.search.index import build_chunks
 from legal_agent.clean import clean_texts
 from legal_agent.db.corpus import snapshot_manifest
 from legal_agent.disk import disk_use, disk_use_lines
@@ -62,6 +63,9 @@ def run_corpus(
         guard()
     masked = mask_cases(conn, data_home=data_home, snapshot_id=ingested.snapshot_id)
     write_masked_report(conn, masked, reports_dir)
+    if guard:
+        guard()
+    build_chunks(conn, data_home=data_home, snapshot_id=ingested.snapshot_id)
     return write_report(conn, reports_dir, ingested.snapshot_id, data_home=data_home)
 
 
