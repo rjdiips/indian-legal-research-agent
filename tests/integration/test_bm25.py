@@ -68,3 +68,34 @@ def test_bm25_returns_only_earlier_judgments(conn, home):
 
 def test_bm25_with_no_usable_terms_returns_nothing(conn, home):
     assert search(conn, "the of and", dt.date(2015, 1, 1)) == []
+
+
+def test_search_judgments_bm25_only_runs_without_a_model(conn, home, postgres_url):
+    import asyncio
+
+    from indian_sc_judgments_mcp.search.service import search_judgments
+
+    result = asyncio.run(
+        search_judgments("zyzzyva", dt.date(2005, 1, 1), mode="bm25", dsn=postgres_url)
+    )
+
+    assert [j.path for j in result.judgments] == [CITING]
+    assert {"bm25", "channels", "fusion"} <= set(result.timings)
+
+
+def test_search_judgments_hybrid_runs_all_three_channels(conn, home, postgres_url):
+    import asyncio
+
+    from indian_sc_judgments_mcp.search.service import search_judgments
+
+    result = asyncio.run(
+        search_judgments(
+            "zyzzyva",
+            dt.date(2005, 1, 1),
+            dsn=postgres_url,
+            embed=lambda _query: [0.0] * 1024,
+        )
+    )
+
+    assert CITING in {j.path for j in result.judgments}
+    assert {"bm25", "dense", "exact", "channels", "fusion"} <= set(result.timings)
