@@ -14,8 +14,10 @@ legal-agent cite --workers 1                  # parse with 1 worker (default: on
 legal-agent mask                              # Masked cases + reports/masked-<snapshot>.md
 legal-agent chunk                             # chunks and their section keys in Postgres
 legal-agent embed                             # bge-m3 vectors for the chunks, resumable
+legal-agent retrieval-eval                    # compare BM25, dense, hybrid, reranker and expansion
+legal-agent parsing-eval                      # re-parse the fixed sample with Docling and compare
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
-legal-agent run                               # all of the above for the default years, then the report
+legal-agent run                               # ingest, extract, clean, cite, mask and chunk, then report
 legal-agent run --tar-years 1950-2026         # ... for every Reporter year
 """
 
@@ -36,13 +38,15 @@ from indian_sc_judgments_mcp.corpus.fetch import DEFAULT_TAR_YEARS
 from indian_sc_judgments_mcp.corpus.structure import Structured
 from indian_sc_judgments_mcp.search.embedding import check_parity, embed_chunks, pending_texts
 from indian_sc_judgments_mcp.search.index import build_chunks
-from indian_sc_judgments_mcp.search.models import BgeM3, choose_device
+from indian_sc_judgments_mcp.search.models import BgeM3, BgeReranker, choose_device
 from legal_agent.clean import clean_texts
 from legal_agent.config import Settings
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.disk import DiskGuard, LowDisk
 from legal_agent.eval.mask import mask_cases
 from legal_agent.eval.mask_report import write_masked_report
+from legal_agent.eval.parsing_eval import parsing_eval, write_parsing_report
+from legal_agent.eval.retrieval_eval import LABELS, retrieval_eval, write_retrieval_report
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
@@ -123,6 +127,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     embed.add_argument("--device", choices=["cpu", "cuda"], default=None, help="override the device rule")
     embed.add_argument("--batch-size", type=int, default=8, help="texts in one batch (default 8)")
+    evaluate = commands.add_parser(
+        "retrieval-eval",
+        help="run the search configurations on the Masked cases and write reports/retrieval-*.md",
+    )
+    evaluate.add_argument("--device", choices=["cpu", "cuda"], default=None, help="override the device rule")
+    evaluate.add_argument("--sample-size", type=int, default=2_000, help="cases for rerank and expansion")
+    evaluate.add_argument("--latency-cases", type=int, default=200, help="cases timed one at a time")
+    evaluate.add_argument("--max-terms", type=int, default=None, help="BM25 terms kept (0: every term)")
+    commands.add_parser(
+        "parsing-eval",
+        help="re-parse the fixed sample with Docling and write reports/parsing-*.md (needs the models extra)",
+    )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     run = commands.add_parser(
         "run",
@@ -166,6 +182,10 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
             return _chunk(conn, home)
         if args.command == "embed":
             return _embed(conn, home, guard, args.device, args.batch_size)
+        if args.command == "retrieval-eval":
+            return _retrieval_eval(conn, settings, home, args)
+        if args.command == "parsing-eval":
+            return _parsing_eval(conn, settings, home)
         if args.command == "report":
             print(f"report -> {write_report(conn, data_home=home)}")
             return 0
@@ -285,6 +305,79 @@ def _embed(
     print(f"embedded {report.embedded} chunk(s) in {report.batches} batch(es) on {report.device}")
     print(f"  {'seconds':<24}{report.seconds:.1f}")
     print(f"  {'pending at start':<24}{report.pending}")
+    return 0
+
+
+def _retrieval_eval(
+    conn: psycopg.Connection, settings: Settings, home: Path, args: argparse.Namespace
+) -> int:
+    migrate(conn, MIGRATIONS_DIR)
+    chosen = choose_device(args.device)
+    model = BgeM3(chosen)
+    reranker = BgeReranker(chosen)
+
+    def embed(text: str) -> list[float]:
+        return model.encode([text])[0]
+
+    def run(max_terms: int):
+        return retrieval_eval(
+            conn,
+            data_home=home,
+            dsn=settings.database_url,
+            embed=embed,
+            reranker=reranker,
+            sample_size=args.sample_size,
+            latency_cases=args.latency_cases,
+            max_terms=max_terms,
+            machine={"device": chosen, **_machine()},
+        )
+
+    max_terms = args.max_terms if args.max_terms is not None else settings.bm25_max_terms
+    report = run(max_terms)
+    if not max_terms and max(
+        (p95 for stages in report.latency.values() if (p95 := stages.get("bm25", (0, 0))[1])),
+        default=0,
+    ) > 1.0:
+        max_terms = 32
+        print("BM25 p95 latency is over 1 second; rerunning with the 32 rarest terms")
+        report = run(max_terms)
+    path = write_retrieval_report(conn, report, REPORTS_DIR, data_home=home)
+    print(f"report -> {path}")
+    print(f"  {'used cases':<24}{report.cases_used}")
+    print(f"  {'left out':<24}{report.cases_excluded}")
+    for config in report.outcomes:
+        print(f"  {config:<24}{LABELS[config]}")
+    return 0
+
+
+def _machine() -> dict[str, str]:
+    from legal_agent.eval.retrieval_eval import machine_info
+
+    return machine_info()
+
+
+def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path) -> int:
+    from legal_agent.parsing.docling_reparse import SAMPLE_PATH, DoclingParser, ensure_sample
+
+    migrate(conn, MIGRATIONS_DIR)
+    sample = ensure_sample(conn)
+    chosen = choose_device(None)
+    model = BgeM3(chosen)
+    report = parsing_eval(
+        conn,
+        data_home=home,
+        dsn=settings.database_url,
+        embed=lambda text: model.encode([text])[0],
+        parser=DoclingParser(),
+        sample_path=SAMPLE_PATH,
+        machine={"device": chosen, **_machine()},
+    )
+    path = write_parsing_report(conn, report, REPORTS_DIR)
+    print(f"report -> {path}")
+    print(f"  {'sample':<24}{len(sample)}")
+    print(f"  {'docling parsed':<24}{report.reparse.parsed}")
+    print(f"  {'docling skipped':<24}{report.reparse.skipped}")
+    print(f"  {'docling errors':<24}{len(report.reparse.errors)}")
     return 0
 
 

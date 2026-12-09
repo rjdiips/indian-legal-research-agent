@@ -4,10 +4,14 @@
 
 **Blocked by:** 03, 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The sample holds 200 Citing Judgments that have Masked cases, stratified by decade and Text quality, chosen by stable hash, and committed as a fixed list.
-- [ ] Each PDF is read from its tar and parsed with Docling on CPU, one Judgment at a time.
-- [ ] The parse time per Judgment and per page is stored.
-- [ ] The Docling text is written next to, not over, the existing text. A rerun skips Judgments already parsed by the same Docling version.
-- [ ] Tests come first, with a fake parser. No Docling in unit tests.
+- [x] The sample holds 200 Citing Judgments that have Masked cases, stratified by decade and Text quality, chosen by stable hash, and committed as a fixed list.
+- [x] Each PDF is read from its tar and parsed with Docling on CPU, one Judgment at a time.
+- [x] The parse time per Judgment and per page is stored.
+- [x] The Docling text is written next to, not over, the existing text. A rerun skips Judgments already parsed by the same Docling version.
+- [x] Tests come first, with a fake parser. No Docling in unit tests.
+
+## Comments
+
+Built on 2026-12-09. `src/legal_agent/parsing/parsing_sample.json` is the committed list of 200 paths, selected from the current `masked_cases` by decade and Text quality with the stable hash. `parse_sample` reads each PDF from its Reporter year's tar, parses one Judgment at a time, and writes the text and a JSON sidecar with pages, seconds and seconds per page under `text/docling/`. It never writes over the cleaned text. A rerun skips the same Docling version. Tests: `tests/unit/test_docling_reparse.py` (fake parser and a small tar) and `tests/integration/test_parsing_sample.py`.
