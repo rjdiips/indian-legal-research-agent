@@ -120,6 +120,16 @@ def test_newest_judgments_are_embedded_first(conn, home):
     assert model.texts[-1].endswith("earlier paragraph.")
 
 
+def test_since_embeds_only_judgments_on_or_after_the_date(conn, home):
+    report, model = _run(conn, home, since=dt.date(2005, 1, 1))
+
+    assert report.embedded == len(model.texts)
+    present = conn.execute(
+        "SELECT path, bool_and(embedding IS NOT NULL) FROM chunks GROUP BY path"
+    ).fetchall()
+    assert dict(present) == {CITING: False, OTHER: True}
+
+
 def test_small_pages_walk_the_same_order_and_embed_every_chunk_once(conn, home):
     expected = pending_texts(conn, limit=100, model_name="fake")
 

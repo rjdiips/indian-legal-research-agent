@@ -24,6 +24,7 @@ legal-agent run --tar-years 1950-2026         # ... for every Reporter year
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import re
 import sys
 from pathlib import Path
@@ -136,6 +137,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     embed.add_argument("--device", choices=["cpu", "cuda"], default=None, help="override the device rule")
     embed.add_argument("--batch-size", type=int, default=8, help="texts in one batch (default 8)")
+    embed.add_argument(
+        "--since",
+        type=dt.date.fromisoformat,
+        default=None,
+        metavar="YYYY-MM-DD",
+        help="embed only Judgments decided on or after this date (default: every year)",
+    )
     evaluate = commands.add_parser(
         "retrieval-eval",
         help="run the search configurations on the Masked cases and write reports/retrieval-*.md",
@@ -194,7 +202,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
         if args.command == "chunk":
             return _chunk(conn, home)
         if args.command == "embed":
-            return _embed(conn, home, guard, args.device, args.batch_size)
+            return _embed(conn, home, guard, args.device, args.batch_size, args.since)
         if args.command == "retrieval-eval":
             return _retrieval_eval(conn, settings, home, args)
         if args.command == "parsing-eval":
@@ -287,7 +295,12 @@ def _chunk(conn: psycopg.Connection, home: Path) -> int:
 
 
 def _embed(
-    conn: psycopg.Connection, home: Path, guard: DiskGuard, device: str | None, batch_size: int
+    conn: psycopg.Connection,
+    home: Path,
+    guard: DiskGuard,
+    device: str | None,
+    batch_size: int,
+    since: dt.date | None = None,
 ) -> int:
     migrate(conn, MIGRATIONS_DIR)
     chosen = choose_device(device)
@@ -318,6 +331,7 @@ def _embed(
         batch_size=batch_size,
         guard=guard,
         progress=progress,
+        since=since,
     )
     print(f"embedded {report.embedded} chunk(s) in {report.batches} batch(es) on {report.device}")
     print(f"  {'seconds':<24}{report.seconds:.1f}")
@@ -351,10 +365,14 @@ def _retrieval_eval(
 
     max_terms = args.max_terms if args.max_terms is not None else settings.bm25_max_terms
     report = run(max_terms)
-    if not max_terms and max(
-        (p95 for stages in report.latency.values() if (p95 := stages.get("bm25", (0, 0))[1])),
-        default=0,
-    ) > 1.0:
+    if (
+        not max_terms
+        and max(
+            (p95 for stages in report.latency.values() if (p95 := stages.get("bm25", (0, 0))[1])),
+            default=0,
+        )
+        > 1.0
+    ):
         max_terms = IDF_TERM_LIMIT
         print("BM25 p95 latency is over 1 second; rerunning with the 32 rarest terms")
         report = run(max_terms)

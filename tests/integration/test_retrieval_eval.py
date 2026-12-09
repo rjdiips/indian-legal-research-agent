@@ -31,7 +31,7 @@ TEXTS = {
 }
 OWN = {
     CITING: dict(decision_date=dt.date(2010, 1, 1)),
-    EARLY: dict(decision_date=dt.date(1990, 1, 1), title="C versus D"),
+    EARLY: dict(decision_date=dt.date(1990, 1, 1), title="C versus D", petitioner="Zyzzyva Corp"),
     MIDDLE: dict(decision_date=dt.date(1995, 1, 1), title="E versus F"),
     LATE: dict(decision_date=dt.date(1999, 1, 1), title="G versus H"),
     OTHER: dict(decision_date=dt.date(1998, 1, 1), title="I versus J"),
@@ -126,6 +126,11 @@ def test_every_configuration_runs_and_the_report_lists_them(conn, home, postgres
     for label in ("BM25", "Dense", "Hybrid", "reranker", "graph expansion"):
         assert label in text
     assert "recall@50" in text and "nDCG@10" in text and "MRR" in text
+    assert report.cases_may_leak == 1
+    assert "May-leak check" in text
+    assert "without the may-leak flag" in text
+    assert "Order of the configurations" in text
+    assert "1 of 3" in text
 
 
 def test_the_report_gives_intervals_decades_and_the_sample(conn, home, postgres_url, tmp_path):

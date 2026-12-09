@@ -31,6 +31,7 @@ from indian_sc_judgments_mcp.search.section_keys import section_keys
 from indian_sc_judgments_mcp.search.service import assemble_judgments, search_judgments
 from legal_agent.db.corpus import snapshot_manifest
 from legal_agent.disk import disk_use, disk_use_lines
+from legal_agent.eval.masking import may_leak
 from legal_agent.eval.metrics import (
     bootstrap_ci,
     mrr,
@@ -66,6 +67,7 @@ class Case:
     gold: tuple[str, ...]
     citing_decade: str
     text_quality: str | None
+    may_leak: bool = False
 
     def score(self, ranked: Sequence[str]) -> dict[str, float]:
         gold = set(self.gold)
@@ -109,6 +111,10 @@ class RetrievalReport:
     @property
     def cases_used(self) -> int:
         return len(self.cases)
+
+    @property
+    def cases_may_leak(self) -> int:
+        return sum(case.may_leak for case in self.cases.values())
 
 
 def retrieval_eval(
@@ -208,11 +214,30 @@ def _load_cases(conn: psycopg.Connection) -> tuple[str, int, list[Case]]:
         " WHERE snapshot_id = %s ORDER BY case_id",
         [snapshot_id],
     ).fetchall()
+    parties = _gold_parties(conn, {path for _cid, _q, _date, gold, _quality in rows for path in gold})
     cases = [
-        Case(case_id, query, as_of, tuple(gold), _decade(as_of), quality)
+        Case(
+            case_id,
+            query,
+            as_of,
+            tuple(gold),
+            _decade(as_of),
+            quality,
+            may_leak(query, [name for path in gold for name in parties.get(path, ()) if name]),
+        )
         for case_id, query, as_of, gold, quality in rows
     ]
     return snapshot_id, len(cases), cases
+
+
+def _gold_parties(conn: psycopg.Connection, paths: set[str]) -> dict[str, tuple[str | None, str | None]]:
+    """(petitioner, respondent) for each Gold Judgment, for the *may leak* flag."""
+    if not paths:
+        return {}
+    rows = conn.execute(
+        "SELECT path, petitioner, respondent FROM judgments WHERE path = ANY(%s)", [sorted(paths)]
+    ).fetchall()
+    return {path: (petitioner, respondent) for path, petitioner, respondent in rows}
 
 
 def _searchable(conn: psycopg.Connection, model_name: str) -> tuple[set[str], dt.date | None, dt.date | None]:
@@ -453,6 +478,33 @@ def write_retrieval_report(
             else "BM25 used every query term after stop words."
         ),
         "",
+        "## May-leak check",
+        "",
+        "The masker drops clear leaks. A query can still hold a Gold party word that was too common"
+        " for the drop rules, for example a place word or a whole common name. `mask` does not change"
+        " for this check; the flag is computed when the evaluation runs.",
+        "",
+        f"Cases whose query still holds a Gold party word (4 or more letters, not Generic):"
+        f" {report.cases_may_leak} of {report.cases_used}"
+        f" ({report.cases_may_leak / report.cases_used:.1%})."
+        if report.cases_used
+        else "Cases whose query still holds a Gold party word (4 or more letters, not Generic): 0 of 0.",
+        "",
+        "### Each metric on all cases and on the cases without the flag",
+        "",
+        "| Configuration | recall@50 all | recall@50 without flag | nDCG@10 all |"
+        " nDCG@10 without flag | MRR all | MRR without flag |",
+        "|---|---|---|---|---|---|---|",
+        *_may_leak_metric_rows(report, configs),
+        "",
+        "### Order of the configurations",
+        "",
+        "A pair changes order when its metric moves to the other side of the other configuration.",
+        "",
+        "| Metric | Same order on both sets? | Pairs whose order changes |",
+        "|---|---|---|",
+        *_order_rows(report, configs),
+        "",
         "## Metrics",
         "",
         "Binary relevance. The 95% interval is a bootstrap over cases (1,000 resamples, fixed seed).",
@@ -473,7 +525,7 @@ def write_retrieval_report(
         "",
         "Every decade is shown, with a headline number for 1990 on.",
         "",
-        *_decade_tables(report, configs),
+        *_decade_section(report, configs),
         "",
         "## By decade of the Gold Judgment",
         "",
@@ -525,6 +577,58 @@ def _per_case(report: RetrievalReport, config: str) -> dict[str, dict[str, float
     return {cid: report.cases[cid].score(outcome.ranked) for cid, outcome in report.outcomes[config].items()}
 
 
+def _metric_values(report: RetrievalReport, config: str, metric: str, *, without_flag: bool) -> list[float]:
+    return [
+        scores[metric]
+        for cid, scores in _per_case(report, config).items()
+        if not (without_flag and report.cases[cid].may_leak)
+    ]
+
+
+def _mean_metric(report: RetrievalReport, config: str, metric: str, *, without_flag: bool) -> float | None:
+    values = _metric_values(report, config, metric, without_flag=without_flag)
+    return _mean(values) if values else None
+
+
+def _metric_cell(values: Sequence[float]) -> str:
+    if not values:
+        return "–"
+    low, high = bootstrap_ci(values)
+    return f"{_mean(values):.4f} ({low:.4f}–{high:.4f})"
+
+
+def _may_leak_metric_rows(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
+    rows: list[str] = []
+    for config in configs:
+        cells = [LABELS[config]]
+        for metric in METRICS:
+            for without_flag in (False, True):
+                cells.append(_metric_cell(_metric_values(report, config, metric, without_flag=without_flag)))
+        rows.append("| " + " | ".join(cells) + " |")
+    return rows
+
+
+def _order_rows(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
+    rows: list[str] = []
+    for metric in METRICS:
+        all_scores = {c: _mean_metric(report, c, metric, without_flag=False) for c in configs}
+        without_scores = {c: _mean_metric(report, c, metric, without_flag=True) for c in configs}
+        changes: list[str] = []
+        compared = 0
+        for index, left in enumerate(configs):
+            for right in configs[index + 1 :]:
+                a, b = all_scores[left], all_scores[right]
+                a2, b2 = without_scores[left], without_scores[right]
+                if None in (a, b, a2, b2):
+                    continue
+                compared += 1
+                if (a - b) * (a2 - b2) < 0:
+                    changes.append(f"{LABELS[left]} and {LABELS[right]}")
+        same = "not compared" if compared == 0 else ("no" if changes else "yes")
+        rows.append(f"| {metric} | {same} | {', '.join(changes) if changes else '–'} |")
+    return rows
+
+
 def _mean(values: Sequence[float]) -> float:
     return statistics.fmean(values) if values else 0.0
 
@@ -563,18 +667,35 @@ def _decades(report: RetrievalReport) -> list[str]:
     return sorted({c.citing_decade for c in report.cases.values()})
 
 
-def _decade_tables(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
+def _decade_section(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
+    lines: list[str] = []
+    for title, without_flag in (
+        ("All cases", False),
+        ("Cases without the may-leak flag", True),
+    ):
+        lines += [f"### {title}", ""]
+        lines += _decade_tables(report, configs, without_flag=without_flag)
+    return lines
+
+
+def _decade_tables(
+    report: RetrievalReport, configs: Sequence[str], *, without_flag: bool = False
+) -> list[str]:
     decades = _decades(report)
     lines: list[str] = []
     for metric in METRICS:
         lines += [
-            f"### {metric}",
+            f"#### {metric}",
             "",
             "| Configuration | " + " | ".join([*decades, "1990 on"]) + " |",
             "|" + "---|" * (len(decades) + 2),
         ]
         for config in configs:
-            per_case = _per_case(report, config)
+            per_case = {
+                cid: scores
+                for cid, scores in _per_case(report, config).items()
+                if not (without_flag and report.cases[cid].may_leak)
+            }
             cells = [LABELS[config]]
             for decade in decades:
                 values = [

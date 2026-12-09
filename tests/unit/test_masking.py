@@ -17,6 +17,7 @@ from legal_agent.eval.masking import (
     distinctive_words,
     judgment_start,
     mask,
+    may_leak,
     near_marker_words,
 )
 
@@ -317,3 +318,18 @@ def test_judgment_start_ignores_a_headnote_phrase_that_mentions_delivery():
 
     assert offset is not None
     assert text[offset:].startswith("The Judgment of the Court was delivered by Y")
+
+
+# The *may leak* flag: the query still holds a Gold party word after masking (ticket 16).
+
+
+def test_a_gold_party_word_in_the_query_may_leak():
+    assert may_leak("The Burmah [CITATION] cases were followed.", ("Burmah Shell Oil Storage",))
+
+
+def test_a_generic_party_word_is_not_a_may_leak():
+    assert not may_leak("The order of the State of Punjab was challenged.", ("State of Punjab",))
+
+
+def test_only_a_whole_word_may_leak():
+    assert not may_leak("Burmese law applies to this matter.", ("Burma Oil Company",))

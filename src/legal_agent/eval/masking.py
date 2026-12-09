@@ -130,6 +130,23 @@ def near_marker_words(
     return distinctive_words(names, document_frequency, max_documents=max_documents)
 
 
+def may_leak(query: str, names: Iterable[str], *, min_letters: int = DISTINCTIVE_MIN_LETTERS) -> bool:
+    """A Gold party word that masking left in the query, whatever its document frequency (ticket 16).
+
+    The masker drops a case when such a word names its case on its own or sits next to a marker. A
+    word that is too common for both rules can still be a leak, for example a place word or a whole
+    common name. The evaluation flags those cases instead of dropping more of them.
+    """
+    words = {
+        word
+        for name in names
+        if name and not is_generic(name)
+        for word in norm_party(name)
+        if len(word) >= min_letters
+    }
+    return _leaks_word(query, words)
+
+
 def judgment_start(text: str) -> int | None:
     """The offset where the judgment proper starts in a cleaned text with no numbered paragraphs, or
     None when no start line is found (then every window is kept). A whole line must match one of the

@@ -51,9 +51,14 @@ def embed_chunks(
     page_size: int = _PAGE_SIZE,
     guard: Callable[[], None] | None = None,
     progress: Callable[[int, int, float, str], None] | None = None,
+    since: dt.date | None = None,
 ) -> EmbedReport:
-    """Embed every chunk that has no vector for `model_name` and the current chunker version."""
-    total = _count(conn, model_name)
+    """Embed every chunk that has no vector for `model_name` and the current chunker version.
+
+    `since` keeps only Judgments decided on or after that date, so a run can cover the newest slice
+    first and continue backward later (ticket 16).
+    """
+    total = _count(conn, model_name, since)
     model = make_model(device)
     embedded = batches = 0
     started = time.perf_counter()
@@ -64,7 +69,7 @@ def embed_chunks(
         if guard:
             guard()
         if position >= len(page):
-            page = _page(conn, model_name, after, page_size)
+            page = _page(conn, model_name, after, page_size, since)
             position = 0
             if not page:
                 break
@@ -95,10 +100,14 @@ def embed_chunks(
 
 
 def pending_texts(
-    conn: psycopg.Connection, *, limit: int = 100, model_name: str = _DEFAULT_MODEL
+    conn: psycopg.Connection,
+    *,
+    limit: int = 100,
+    model_name: str = _DEFAULT_MODEL,
+    since: dt.date | None = None,
 ) -> list[str]:
     """Texts of the chunks that still need a vector, newest Judgment first."""
-    return [text for _id, text, *_key in _page(conn, model_name, None, limit)]
+    return [text for _id, text, *_key in _page(conn, model_name, None, limit, since)]
 
 
 def check_parity(
@@ -124,25 +133,33 @@ def check_parity(
     return worst
 
 
-def _pending(model_name: str) -> tuple[str, list]:
-    return (
+def _pending(model_name: str, since: dt.date | None = None) -> tuple[str, list]:
+    where = (
         " FROM chunks c JOIN judgments j ON j.path = c.path"
         " WHERE (c.embedding IS NULL OR c.embed_model IS DISTINCT FROM %s"
-        " OR c.chunker_version IS DISTINCT FROM %s)",
-        [model_name, CHUNKER_VERSION],
+        " OR c.chunker_version IS DISTINCT FROM %s)"
     )
+    params: list = [model_name, CHUNKER_VERSION]
+    if since is not None:
+        where += " AND j.decision_date >= %s"
+        params.append(since)
+    return where, params
 
 
-def _count(conn: psycopg.Connection, model_name: str) -> int:
-    where, params = _pending(model_name)
+def _count(conn: psycopg.Connection, model_name: str, since: dt.date | None = None) -> int:
+    where, params = _pending(model_name, since)
     return conn.execute("SELECT count(*)" + where, params).fetchone()[0]
 
 
 def _page(
-    conn: psycopg.Connection, model_name: str, after: Key | None, limit: int
+    conn: psycopg.Connection,
+    model_name: str,
+    after: Key | None,
+    limit: int,
+    since: dt.date | None = None,
 ) -> list[tuple[str, str, dt.date | None, str, int]]:
     """One keyset page of pending chunks, in the embedding order (newest Judgment first)."""
-    where, params = _pending(model_name)
+    where, params = _pending(model_name, since)
     if after is not None:
         decided, path, ordinal = after
         if decided is None:
