@@ -40,11 +40,14 @@ def test_the_query_uses_every_term_after_stop_words(conn):
     assert select_terms(words) == ["anticipatory", "bail", "under", "section", "438", "code"]
 
 
-def test_the_citation_marker_is_not_a_term(conn):
-    migrate(conn, MIGRATIONS_DIR)
-    words = indexed.tokenize(conn, " anticipatory bail ")
+def test_the_citation_marker_does_not_change_the_search(conn, home):
+    marker = search(conn, "[CITATION] zyzzyva [CITATION]", dt.date(2005, 1, 1))
+    plain = search(conn, "zyzzyva", dt.date(2005, 1, 1))
 
-    assert select_terms(words) == ["anticipatory", "bail"]
+    (expected,) = conn.execute(
+        "SELECT chunk_id FROM chunks WHERE path = %s AND paragraph = 1", [CITING]
+    ).fetchone()
+    assert [h.chunk_id for h in marker] == [h.chunk_id for h in plain] == [expected]
 
 
 def test_query_terms_are_tokenised_like_the_bm25_index(conn):
@@ -85,19 +88,27 @@ def test_bm25_finds_a_chunk_by_a_rare_word_under_the_date_filter(conn, home):
 
 
 def test_the_date_filter_runs_inside_the_bm25_scan(conn, home):
-    import json
-
     plan = conn.execute(
         "EXPLAIN (FORMAT JSON) SELECT chunk_id FROM chunks"
         " WHERE text ||| %s AND decision_date IS NOT NULL AND decision_date < %s"
         " ORDER BY pdb.score(chunk_id) DESC, chunk_id LIMIT 10",
         ["zyzzyva", dt.date(2005, 1, 1)],
     ).fetchone()[0]
-    scan = json.dumps(plan[0]["Plan"])
+    scan = _scan(plan[0]["Plan"])
 
-    assert "ParadeDB" in scan
-    # The range clause is inside the scan's Tantivy query, not a filter above it.
-    assert "range" in scan and 'field\\":\\"decision_date' in scan
+    # The range clause is inside the scan's Tantivy query, not a filter above the scan.
+    tantivy = scan["Tantivy Query"]
+    assert '"range"' in tantivy and '"field":"decision_date"' in tantivy
+
+
+def _scan(node: dict) -> dict:
+    if node.get("Custom Plan Provider") == "ParadeDB Base Scan":
+        return node
+    for child in node.get("Plans", []):
+        found = _scan(child)
+        if found:
+            return found
+    return {}
 
 
 def test_bm25_returns_only_earlier_judgments(conn, home):

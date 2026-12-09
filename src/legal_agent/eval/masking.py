@@ -20,10 +20,11 @@ MASKER_VERSION = "2"
 
 # A distinctive word of a party name names the case on its own (verification 1, fix 3). It needs at
 # least 4 letters, and it must be rare. On 2026-12-09, the 19,034 such words in the full-corpus chunks
-# had document frequencies with median 35, p75 145 and p90 819. A limit of 200 dropped 3,514 of
-# 110,771 kept cases (3.17%), and all 20 drops read by stable hash were real leaks. A larger limit
-# drops more cases with no measured gain. The limit is a document frequency, not a share, so it
-# stays fixed as the corpus grows.
+# had document frequencies with median 35, p75 145 and p90 819. A limit of 200 dropped 3,514 of the
+# 110,771 cases that would otherwise be kept (3.17%), and all 20 drops read by stable hash were real
+# leaks. With the other drop reasons, 3,535 cases carry it. A larger limit drops more cases with no
+# measured gain. The limit is a document frequency, not a share, so it stays fixed as the corpus
+# grows.
 DISTINCTIVE_MIN_LETTERS = 4
 MAX_DISTINCTIVE_DOCUMENTS = 200
 

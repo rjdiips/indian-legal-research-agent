@@ -215,9 +215,7 @@ def _load_cases(conn: psycopg.Connection) -> tuple[str, int, list[Case]]:
     return snapshot_id, len(cases), cases
 
 
-def _searchable(
-    conn: psycopg.Connection, model_name: str
-) -> tuple[set[str], dt.date | None, dt.date | None]:
+def _searchable(conn: psycopg.Connection, model_name: str) -> tuple[set[str], dt.date | None, dt.date | None]:
     """Judgments whose every chunk has a vector from `model_name` and the current chunker."""
     rows = conn.execute(
         "SELECT path, min(decision_date), max(decision_date) FROM chunks GROUP BY path"
@@ -332,17 +330,13 @@ async def _hnsw_recall(
         approximate = await asyncio.to_thread(
             _dense_judgments, dsn, vector, case.as_of_date, False, searchable
         )
-        exact = await asyncio.to_thread(
-            _dense_judgments, dsn, vector, case.as_of_date, True, searchable
-        )
+        exact = await asyncio.to_thread(_dense_judgments, dsn, vector, case.as_of_date, True, searchable)
         if exact:
             overlaps.append(len(set(approximate) & set(exact)) / len(set(exact)))
     return statistics.fmean(overlaps) if overlaps else 0.0
 
 
-def _dense_judgments(
-    dsn: str, vector, as_of_date: dt.date, exact: bool, searchable: set[str]
-) -> list[str]:
+def _dense_judgments(dsn: str, vector, as_of_date: dt.date, exact: bool, searchable: set[str]) -> list[str]:
     with psycopg.connect(dsn, autocommit=True) as conn:
         hits = dense.search(conn, vector, as_of_date, limit=_CHUNK_LIMIT, exact=exact)
     return [j.path for j in assemble_judgments(hits) if j.path in searchable][:50]
@@ -439,7 +433,8 @@ def write_retrieval_report(
         f" Judgment is outside the fully embedded set: {report.cases_excluded}.",
         "",
         "Every channel reads only chunks with a vector. The Judgment-level check removed"
-        f" {report.checked_removed} Judgments that no channel should have returned (expected 0).",
+        f" {report.checked_removed} ranked results across all configurations that no channel should"
+        " have returned (expected 0).",
         "",
         "## Configurations",
         "",
@@ -527,10 +522,7 @@ def _span(first: dt.date | None, last: dt.date | None) -> str:
 
 
 def _per_case(report: RetrievalReport, config: str) -> dict[str, dict[str, float]]:
-    return {
-        cid: report.cases[cid].score(outcome.ranked)
-        for cid, outcome in report.outcomes[config].items()
-    }
+    return {cid: report.cases[cid].score(outcome.ranked) for cid, outcome in report.outcomes[config].items()}
 
 
 def _mean(values: Sequence[float]) -> float:
@@ -607,9 +599,7 @@ def _gold_decade_table(report: RetrievalReport, configs: Sequence[str]) -> list[
     header = "| Configuration | " + " | ".join(decades) + " |"
     lines = [header, "|" + "---|" * (len(decades) + 1)]
     for config in configs:
-        top = {
-            cid: set(outcome.ranked[:50]) for cid, outcome in report.outcomes[config].items()
-        }
+        top = {cid: set(outcome.ranked[:50]) for cid, outcome in report.outcomes[config].items()}
         hits: dict[str, int] = defaultdict(int)
         totals: dict[str, int] = defaultdict(int)
         for cid, paths in ((cid, report.cases[cid].gold) for cid in top):
@@ -618,8 +608,6 @@ def _gold_decade_table(report: RetrievalReport, configs: Sequence[str]) -> list[
                 if decade:
                     totals[decade] += 1
                     hits[decade] += path in top[cid]
-        cells = [LABELS[config]] + [
-            f"{hits[d] / totals[d]:.4f}" if totals[d] else "–" for d in decades
-        ]
+        cells = [LABELS[config]] + [f"{hits[d] / totals[d]:.4f}" if totals[d] else "–" for d in decades]
         lines.append("| " + " | ".join(cells) + " |")
     return lines

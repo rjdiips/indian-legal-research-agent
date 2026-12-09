@@ -68,7 +68,7 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
     )[0]
     no_text_by_decade = rows(
         f"SELECT {_DECADE.format(col='k.decision_date')}, count(*) FROM ("
-        " SELECT DISTINCT c.citing_path, c.opinion, c.paragraph, c.char_start, c.cited_path"
+        " SELECT DISTINCT c.citing_path, c.opinion, c.paragraph, c.cited_path"
         " FROM citations c WHERE c.cited_path IS NOT NULL"
         " AND (c.paragraph IS NOT NULL OR NOT EXISTS"
         "   (SELECT 1 FROM paragraphs p WHERE p.path = c.citing_path AND p.number IS NOT NULL))) l"
@@ -132,8 +132,8 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
                 ("Elsewhere without a paragraph number", unnumbered_total - before_first - no_numbered),
             ],
         ),
-        "Cited Judgments without text (one per paragraph or window and Judgment), by decade of the"
-        " Cited Judgment:",
+        "Cited Judgments without text (one per paragraph and Judgment, or one per Judgment with no"
+        " numbered paragraphs), by decade of the Cited Judgment:",
         "",
         *table(("Decade", "Cited Judgments without text"), no_text_by_decade),
         "## Cases by source",

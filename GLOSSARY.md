@@ -85,3 +85,17 @@ The sentence in the Citing Judgment that gives a Treatment its label. A `neutral
 **Headnote label**:
 A label that the editor of the reporter writes after a list of cases ("– overruled") or in a `Case Law Reference` table. It uses the same labels as a Treatment. It is not the Citing Judgment's own act. `cite` stores it as a Treatment with `source: headnote`. The Treatment report shows it apart from the pattern labels. An appeal outcome ("affirmed", "set aside") is not a Headnote label.
 _Avoid_: editorial Treatment
+
+## Evaluation
+
+**Chunk**:
+A searchable piece of a Judgment: one numbered Pinpoint paragraph, one part of a long paragraph or headnote split at sentence boundaries (at most 400 words), or one part of the whole text of a Judgment with no numbered paragraphs. A chunk with paragraph NULL and section `body` is a body window.
+_Avoid_: Block, fragment
+
+**Masked case**:
+One retrieval test case made from a numbered Pinpoint paragraph, or from a body Chunk window of a Judgment with no numbered paragraphs. Every Citation in the paragraph or window is replaced by `[CITATION]`, and the rest is the query. The search may return only Judgments decided strictly before the Citing Judgment.
+_Avoid_: Test query, probe
+
+**Gold set**:
+The Judgments that a Masked case counts as correct answers: every Resolved Cited Judgment of its paragraph that has text and an earlier Decision date. Other Judgments can also be relevant, so scores against a Gold set are pessimistic.
+_Avoid_: Ground truth, labels

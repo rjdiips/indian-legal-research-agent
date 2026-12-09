@@ -202,7 +202,7 @@ def test_the_report_gives_the_counts_and_a_sample(conn, home, tmp_path):
     assert "(`para 1159, per Sikri CJ`): 1." in text
     assert "RAMESH KUMAR versus STATE OF PUNJAB" in text and "[CITATION]" in text  # the sample case
     assert "Before the first numbered paragraph (headnote, `Case Law Reference` lists) | 1 |" in text
-    assert "Cited Judgments without text (one per paragraph or window and Judgment), by decade" in text
+    assert "Cited Judgments without text (one per paragraph and Judgment" in text
     assert "| 2000s | 1 |" in text.split("by decade of the Cited Judgment:")[1]
 
 

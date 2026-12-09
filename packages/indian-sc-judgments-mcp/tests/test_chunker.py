@@ -114,5 +114,14 @@ def test_a_long_headnote_is_split_the_same_way():
     assert all(text[c.start : c.end] == c.text for c in windows)
 
 
+def test_two_windows_with_the_same_text_get_different_chunk_ids():
+    sentence = " ".join(["word"] * 100) + "."
+    body = " ".join([sentence] * 8)
+    chunks = chunk_judgment(body, [para(1, None, 0, len(body))])
+
+    assert len(chunks) >= 2 and chunks[0].text == chunks[1].text
+    assert len({c.chunk_id("a-path") for c in chunks}) == len(chunks)
+
+
 def test_the_chunker_version_is_bumped_for_windows():
     assert CHUNKER_VERSION == "2"

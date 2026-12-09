@@ -10,10 +10,12 @@ frequencies that pick the distinctive party words (fix 3).
 
 from __future__ import annotations
 
+import datetime as dt
 import hashlib
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import NamedTuple
 
 import psycopg
 
@@ -45,6 +47,23 @@ class MaskReport:
 
 _DROPS = ("leak_name", "leak_citation", "too_short")
 _SOURCES = ("paragraph", "window")
+
+
+class CitationRow(NamedTuple):
+    """One Citation span of an Opinion, with the Resolved Judgment's metadata when there is one."""
+
+    cited_path: str | None
+    decided: dt.date | None  # its Decision date
+    has_text: bool
+    petitioner: str | None
+    respondent: str | None
+    citation: str | None
+    start: int  # offsets into the cleaned text
+    end: int
+
+    def gold_row(self) -> tuple:
+        return (self.cited_path, self.decided, self.has_text, self.petitioner,
+                self.respondent, self.citation)  # fmt: skip
 
 
 def case_id(citing_path: str, opinion: int, paragraph: int) -> str:
@@ -91,12 +110,12 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
     for citing_path, opinion, as_of, quality in _unnumbered(conn):
         text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
         citations = _citations(conn, citing_path, opinion)
-        for start, end in _windows(conn, citing_path, opinion):
-            in_window = [c for c in citations if start <= c[6] < end]
-            gold = _gold(_resolved(in_window), as_of, report)
+        for start, end in _body_windows(conn, citing_path, opinion):
+            in_window = [c for c in citations if start <= c.start < end]
+            gold = _gold([c.gold_row() for c in _resolved(in_window)], as_of, report)
             if not gold:
                 continue
-            spans = [(max(s, start) - start, min(e, end) - start) for *_rest, s, e in in_window]
+            spans = [(max(c.start, start) - start, min(c.end, end) - start) for c in in_window]
             row = _masked_row(
                 report,
                 path=citing_path,
@@ -171,15 +190,12 @@ def _masked_row(
         report.gold_dropped += len(gold)
         return None
     report.gold_judgments += len(gold)
-    key = (
-        case_id(path, opinion, paragraph)
-        if paragraph is not None
-        else window_case_id(
-            path,
-            opinion,
-            window[0],  # type: ignore[index]
-        )
-    )
+    if paragraph is not None:
+        key, offsets = case_id(path, opinion, paragraph), (None, None)
+    else:
+        if window is None:
+            raise ValueError("a window case needs its offsets")
+        key, offsets = window_case_id(path, opinion, window[0]), window
     return (
         key,
         path,
@@ -192,8 +208,8 @@ def _masked_row(
         snapshot_id,
         MASKER_VERSION,
         source,
-        window[0] if window else None,
-        window[1] if window else None,
+        offsets[0],
+        offsets[1],
     )
 
 
@@ -234,7 +250,7 @@ def _unnumbered(conn: psycopg.Connection):
     ).fetchall()
 
 
-def _windows(conn: psycopg.Connection, path: str, opinion: int) -> list[tuple[int, int]]:
+def _body_windows(conn: psycopg.Connection, path: str, opinion: int) -> list[tuple[int, int]]:
     """The body windows of `chunk`, so a query covers exactly one index chunk."""
     return conn.execute(
         "SELECT char_start, char_end FROM chunks"
@@ -244,23 +260,26 @@ def _windows(conn: psycopg.Connection, path: str, opinion: int) -> list[tuple[in
     ).fetchall()
 
 
-def _citations(conn: psycopg.Connection, path: str, opinion: int) -> list[tuple]:
+def _citations(conn: psycopg.Connection, path: str, opinion: int) -> list[CitationRow]:
     """Every Citation span of the Opinion, resolved or not, with the Resolved Judgment's metadata."""
-    return conn.execute(
-        "SELECT c.cited_path, k.decision_date, k.clean_text_sha256 IS NOT NULL, k.petitioner,"
-        " k.respondent, k.citation, c.char_start, c.char_end"
-        " FROM citations c LEFT JOIN judgments k ON k.path = c.cited_path"
-        " WHERE c.citing_path = %s AND c.opinion = %s ORDER BY c.char_start",
-        [path, opinion],
-    ).fetchall()
+    return [
+        CitationRow(*row)
+        for row in conn.execute(
+            "SELECT c.cited_path, k.decision_date, k.clean_text_sha256 IS NOT NULL, k.petitioner,"
+            " k.respondent, k.citation, c.char_start, c.char_end"
+            " FROM citations c LEFT JOIN judgments k ON k.path = c.cited_path"
+            " WHERE c.citing_path = %s AND c.opinion = %s ORDER BY c.char_start",
+            [path, opinion],
+        )
+    ]
 
 
-def _resolved(window_citations: list[tuple]) -> list[tuple]:
+def _resolved(window_citations: list[CitationRow]) -> list[CitationRow]:
     """One row per cited Judgment in the window: `_gold` counts cited Judgments, not mentions."""
-    found: dict[str, tuple] = {}
+    found: dict[str, CitationRow] = {}
     for row in window_citations:
-        if row[0] is not None:
-            found.setdefault(row[0], row[:6])
+        if row.cited_path is not None:
+            found.setdefault(row.cited_path, row)
     return list(found.values())
 
 

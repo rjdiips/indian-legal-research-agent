@@ -61,8 +61,9 @@ class Chunk:
     text: str
 
     def chunk_id(self, path: str) -> str:
-        """Stable for the same place and text, so a rerun keeps the chunk's vector."""
-        key = f"{path}|{self.opinion}|{self.paragraph}|{self.section}|{self.text}"
+        """Stable for the same place and text, so a rerun keeps the chunk's vector. The start offset
+        separates two windows of one Judgment that happen to have the same text."""
+        key = f"{path}|{self.opinion}|{self.paragraph}|{self.section}|{self.start}|{self.text}"
         return hashlib.sha256(key.encode()).hexdigest()[:32]
 
 
@@ -70,43 +71,35 @@ def chunk_judgment(text: str, paragraphs: list[Span]) -> list[Chunk]:
     numbered = sorted((p for p in paragraphs if p.number is not None), key=lambda p: p.start)
     found: list[Chunk] = []
     if numbered:
-        for start, end in _windows(text, 0, numbered[0].start):
-            if end <= start:  # a split at whitespace must not make an empty chunk
-                continue
-            found.append(
-                Chunk(
-                    len(found) + 1,
-                    numbered[0].opinion,
-                    None,
-                    "headnote",
-                    start,
-                    end,
-                    text[start:end],
-                )
-            )
+        _append(found, text, _windows(text, 0, numbered[0].start), numbered[0].opinion, None, "headnote")
         for paragraph in numbered:
-            for start, end in _windows(text, paragraph.start, paragraph.end):
-                if end <= start:
-                    continue
-                found.append(
-                    Chunk(
-                        len(found) + 1,
-                        paragraph.opinion,
-                        paragraph.number,
-                        "body",
-                        start,
-                        end,
-                        text[start:end],
-                    )
-                )
+            _append(
+                found,
+                text,
+                _windows(text, paragraph.start, paragraph.end),
+                paragraph.opinion,
+                paragraph.number,
+                "body",
+            )
         return found
 
     opinion = paragraphs[0].opinion if paragraphs else 1
-    for start, end in _windows(text, 0, len(text)):
-        if end <= start:
-            continue
-        found.append(Chunk(len(found) + 1, opinion, None, "body", start, end, text[start:end]))
+    _append(found, text, _windows(text, 0, len(text)), opinion, None, "body")
     return found
+
+
+def _append(
+    found: list[Chunk],
+    text: str,
+    windows: list[tuple[int, int]],
+    opinion: int,
+    paragraph: int | None,
+    section: Literal["headnote", "body"],
+) -> None:
+    for start, end in windows:
+        if end <= start:  # a split at whitespace must not make an empty chunk
+            continue
+        found.append(Chunk(len(found) + 1, opinion, paragraph, section, start, end, text[start:end]))
 
 
 def _trimmed(text: str, start: int, end: int) -> tuple[int, int, str] | None:

@@ -46,7 +46,9 @@ _COLUMNS = (
 )
 
 
-def build_chunks(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | None = None) -> ChunkReport:
+def build_chunks(
+    conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | None = None
+) -> ChunkReport:
     """Replace the chunks of the latest Snapshot (or `snapshot_id`) with chunks from the cleaned text."""
     snapshot_id = snapshot_id or _latest_snapshot(conn)
     report = ChunkReport(snapshot_id)
@@ -59,7 +61,9 @@ def build_chunks(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str 
             " text text, decision_date date, section_keys text, chunker_version text, snapshot_id text)"
             " ON COMMIT DROP"
         )
-        with conn.cursor() as cur, cur.copy(f"COPY new_chunks ({', '.join(_COLUMNS)}) FROM STDIN") as copy:
+        with conn.cursor() as cur, cur.copy(
+            f"COPY new_chunks ({', '.join(_COLUMNS)}) FROM STDIN"
+        ) as copy:
             for path, decision_date, spans in paragraph_rows:
                 try:
                     text = clean_text_path(data_home, path).read_text(encoding="utf-8")
@@ -91,7 +95,11 @@ def build_chunks(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str 
             " ELSE string_to_array(n.section_keys, ',') END,"
             " n.chunker_version, n.snapshot_id FROM new_chunks n"
             " ON CONFLICT (chunk_id) DO UPDATE SET "
-            + ", ".join(f"{c} = EXCLUDED.{c}" for c in _COLUMNS if c not in ("chunk_id", "text"))
+            + ", ".join(
+                f"{c} = EXCLUDED.{c}"
+                for c in _COLUMNS
+                if c not in ("chunk_id", "text")
+            )
         )
         terms.rebuild(conn)
     return report
