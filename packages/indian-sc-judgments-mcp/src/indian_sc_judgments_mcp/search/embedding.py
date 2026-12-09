@@ -1,13 +1,16 @@
 """`embed`: store bge-m3 vectors for chunks, resumable and newest first (ticket 10).
 
 One batch is one transaction, so a stop loses at most the batch in flight. A chunk is skipped when
-it already has a vector for the same model and chunker version. On an out-of-memory error the batch
-halves; if one chunk still fails on the GPU, the run continues on the CPU. The HNSW index is built
-when the run completes.
+it already has a vector for the same model and chunker version. `embed` reads one page of about
+2,000 pending chunks and walks later pages with a keyset condition, so it does not sort two million
+rows for every batch (verification 1, fix 5). On an out-of-memory error the batch halves; if one
+chunk still fails on the GPU, the run continues on the CPU. The HNSW index is built when the run
+completes.
 """
 
 from __future__ import annotations
 
+import datetime as dt
 import math
 import time
 from collections.abc import Callable, Sequence
@@ -22,6 +25,10 @@ from indian_sc_judgments_mcp.search.models import ModelOutOfMemory
 
 _DEFAULT_MODEL = "bge-m3"
 _DEFAULT_BATCH = 8
+_PAGE_SIZE = 2_000
+
+# (Decision date, path, ordinal): the order the pages walk, newest Judgment first.
+Key = tuple[dt.date | None, str, int]
 
 
 @dataclass
@@ -41,6 +48,7 @@ def embed_chunks(
     device: str = "cpu",
     model_name: str = _DEFAULT_MODEL,
     batch_size: int = _DEFAULT_BATCH,
+    page_size: int = _PAGE_SIZE,
     guard: Callable[[], None] | None = None,
     progress: Callable[[int, int, float, str], None] | None = None,
 ) -> EmbedReport:
@@ -49,13 +57,19 @@ def embed_chunks(
     model = make_model(device)
     embedded = batches = 0
     started = time.perf_counter()
+    page: list[tuple] = []
+    position = 0
+    after: Key | None = None
     while True:
         if guard:
             guard()
-        rows = _batch(conn, model_name, batch_size)
-        if not rows:
-            break
-        texts = [text for _chunk_id, text in rows]
+        if position >= len(page):
+            page = _page(conn, model_name, after, page_size)
+            position = 0
+            if not page:
+                break
+        rows = page[position : position + batch_size]
+        texts = [text for _chunk_id, text, *_key in rows]
         try:
             vectors = model.encode(texts)  # type: ignore[attr-defined]
         except ModelOutOfMemory:
@@ -68,7 +82,9 @@ def embed_chunks(
                 batch_size = 1
                 continue
             raise
-        _store(conn, rows, vectors, model_name)
+        _store(conn, [(chunk_id, text) for chunk_id, text, *_key in rows], vectors, model_name)
+        position += len(rows)
+        after = rows[-1][2:]
         embedded += len(rows)
         batches += 1
         if progress:
@@ -82,7 +98,7 @@ def pending_texts(
     conn: psycopg.Connection, *, limit: int = 100, model_name: str = _DEFAULT_MODEL
 ) -> list[str]:
     """Texts of the chunks that still need a vector, newest Judgment first."""
-    return [text for _id, text in _batch(conn, model_name, limit)]
+    return [text for _id, text, *_key in _page(conn, model_name, None, limit)]
 
 
 def check_parity(
@@ -122,11 +138,27 @@ def _count(conn: psycopg.Connection, model_name: str) -> int:
     return conn.execute("SELECT count(*)" + where, params).fetchone()[0]
 
 
-def _batch(conn: psycopg.Connection, model_name: str, limit: int) -> list[tuple[str, str]]:
+def _page(
+    conn: psycopg.Connection, model_name: str, after: Key | None, limit: int
+) -> list[tuple[str, str, dt.date | None, str, int]]:
+    """One keyset page of pending chunks, in the embedding order (newest Judgment first)."""
     where, params = _pending(model_name)
+    if after is not None:
+        decided, path, ordinal = after
+        if decided is None:
+            where += " AND j.decision_date IS NULL AND (c.path > %s OR (c.path = %s AND c.ordinal > %s))"
+            params = [*params, path, path, ordinal]
+        else:
+            where += (
+                " AND (j.decision_date < %s OR (j.decision_date = %s AND"
+                " (c.path > %s OR (c.path = %s AND c.ordinal > %s)))"
+                " OR j.decision_date IS NULL)"
+            )
+            params = [*params, decided, decided, path, path, ordinal]
     return conn.execute(
-        "SELECT c.chunk_id, c.text" + where + " ORDER BY j.decision_date DESC NULLS LAST,"
-        " c.path, c.ordinal LIMIT %s",
+        "SELECT c.chunk_id, c.text, j.decision_date, c.path, c.ordinal"
+        + where
+        + " ORDER BY j.decision_date DESC NULLS LAST, c.path, c.ordinal LIMIT %s",
         [*params, limit],
     ).fetchall()
 

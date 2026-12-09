@@ -1,8 +1,11 @@
 """`legal-agent mask`: build the Masked cases of a Snapshot in Postgres (spec stories 5-11, 19-21).
 
-One case per numbered Pinpoint paragraph (an Opinion and a number) that cites an earlier Judgment
-with text. The Gold set is every distinct Resolved Cited Judgment of the paragraph that has text and a
-Decision date strictly before the Citing Judgment's. Masking itself is `eval.masking.mask`.
+One case per numbered Pinpoint paragraph that cites an earlier Judgment with text. A Judgment with no
+numbered paragraphs gives one case per body chunk window that cites one (verification 1, fix 2), so
+the decades before the 1990s have cases. The Gold set is every distinct Resolved Cited Judgment of the
+paragraph or window that has text and a Decision date strictly before the Citing Judgment's. Masking
+itself is `eval.masking.mask`. `chunk` must run first: it supplies the windows and the term
+frequencies that pick the distinctive party words (fix 3).
 """
 
 from __future__ import annotations
@@ -15,8 +18,10 @@ from pathlib import Path
 import psycopg
 
 from indian_sc_judgments_mcp.corpus.structure import clean_text_path
+from indian_sc_judgments_mcp.search import terms
+from indian_sc_judgments_mcp.search.chunk import CHUNKER_VERSION
 from legal_agent.db.corpus import snapshot_manifest
-from legal_agent.eval.masking import MASKER_VERSION, Dropped, Gold, mask
+from legal_agent.eval.masking import MASKER_VERSION, Dropped, Gold, distinctive_words, mask
 
 
 @dataclass
@@ -28,23 +33,35 @@ class MaskReport:
     gold_dropped: int = 0
     # Cases lost to masking: leak_name, leak_citation, too_short.
     dropped: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_DROPS, 0))
+    # Of `leak_name`, the cases the distinctive-word part dropped (fix 3).
+    dropped_by_word: int = 0
+    # Cases kept, by source.
+    cases_by_source: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_SOURCES, 0))
     # Cases left out because the Citing Judgment or a Gold Judgment has no Decision date.
     no_date_cases: int = 0
-    # Cited Judgments (one per paragraph and Judgment) kept out of a Gold set.
+    # Cited Judgments (one per paragraph or window and Judgment) kept out of a Gold set.
     excluded: dict[str, int] = field(default_factory=lambda: {"cited_not_earlier": 0})
 
 
 _DROPS = ("leak_name", "leak_citation", "too_short")
+_SOURCES = ("paragraph", "window")
 
 
 def case_id(citing_path: str, opinion: int, paragraph: int) -> str:
     return hashlib.sha256(f"{citing_path}|{opinion}|{paragraph}".encode()).hexdigest()[:32]
 
 
+def window_case_id(citing_path: str, opinion: int, window_start: int) -> str:
+    """The same shape as `case_id`, with the window's start offset in place of the paragraph number."""
+    return hashlib.sha256(f"{citing_path}|{opinion}|{window_start}".encode()).hexdigest()[:32]
+
+
 def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | None = None) -> MaskReport:
     snapshot_id = snapshot_id or snapshot_manifest(conn)["snapshot_id"]
     report = MaskReport(snapshot_id)
+    frequencies = _frequencies(conn)
     rows: list[tuple] = []
+
     for citing_path, as_of, quality, links in _links_by_judgment(conn):
         text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
         for (opinion, number), cited in links.items():
@@ -52,25 +69,53 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
             if not gold:
                 continue
             paragraph_text, spans = _paragraph(conn, citing_path, opinion, number, text)
-            result = mask(
-                paragraph_text,
-                spans,
-                Gold(
-                    names=tuple(n for g in gold.values() for n in g["names"]),
-                    citations=tuple(c for g in gold.values() for c in g["citations"]),
-                ),
+            row = _masked_row(
+                report,
+                path=citing_path,
+                opinion=opinion,
+                as_of=as_of,
+                quality=quality,
+                text=paragraph_text,
+                spans=spans,
+                gold=gold,
+                frequencies=frequencies,
+                source="paragraph",
+                paragraph=number,
+                window=None,
+                snapshot_id=snapshot_id,
             )
-            if isinstance(result, Dropped):
-                report.dropped[result.reason] += 1
-                report.gold_dropped += len(gold)
+            if row:
+                rows.append(row)
+                report.cases_by_source["paragraph"] += 1
+
+    for citing_path, opinion, as_of, quality in _unnumbered(conn):
+        text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
+        citations = _citations(conn, citing_path, opinion)
+        for start, end in _windows(conn, citing_path, opinion):
+            in_window = [c for c in citations if start <= c[6] < end]
+            gold = _gold(_resolved(in_window), as_of, report)
+            if not gold:
                 continue
-            rows.append(
-                (
-                    case_id(citing_path, opinion, number), citing_path, opinion, number, as_of,
-                    result.query, sorted(gold), quality, snapshot_id, MASKER_VERSION,
-                )
-            )  # fmt: skip
-            report.gold_judgments += len(gold)
+            spans = [(max(s, start) - start, min(e, end) - start) for *_rest, s, e in in_window]
+            row = _masked_row(
+                report,
+                path=citing_path,
+                opinion=opinion,
+                as_of=as_of,
+                quality=quality,
+                text=text[start:end],
+                spans=spans,
+                gold=gold,
+                frequencies=frequencies,
+                source="window",
+                paragraph=None,
+                window=(start, end),
+                snapshot_id=snapshot_id,
+            )
+            if row:
+                rows.append(row)
+                report.cases_by_source["window"] += 1
+
     report.cases = len(rows)
     with conn.transaction():
         # `case_id` is stable across Snapshots (story 19), so an older run's row has the same primary
@@ -79,11 +124,77 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO masked_cases (case_id, citing_path, opinion, paragraph, as_of_date, query,"
-                " gold, text_quality, snapshot_id, masker_version)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                " gold, text_quality, snapshot_id, masker_version, source, window_start, window_end)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                 rows,
             )
     return report
+
+
+def _frequencies(conn: psycopg.Connection) -> dict[str, int]:
+    """Document frequencies of every indexed term, computed once per `mask` run by `chunk`."""
+    if not terms.total_documents(conn):
+        raise LookupError("no chunks for the term frequencies; run chunk before mask")
+    return terms.all_document_frequencies(conn)
+
+
+def _masked_row(
+    report: MaskReport,
+    *,
+    path: str,
+    opinion: int,
+    as_of,
+    quality,
+    text: str,
+    spans: list[tuple[int, int]],
+    gold: dict[str, dict],
+    frequencies: dict[str, int],
+    source: str,
+    paragraph: int | None,
+    window: tuple[int, int] | None,
+    snapshot_id: str,
+) -> tuple | None:
+    names = tuple(n for g in gold.values() for n in g["names"])
+    result = mask(
+        text,
+        spans,
+        Gold(
+            names=names,
+            citations=tuple(c for g in gold.values() for c in g["citations"]),
+            distinctive=distinctive_words(names, frequencies),
+        ),
+    )
+    if isinstance(result, Dropped):
+        report.dropped[result.reason] += 1
+        if result.detail == "word":
+            report.dropped_by_word += 1
+        report.gold_dropped += len(gold)
+        return None
+    report.gold_judgments += len(gold)
+    key = (
+        case_id(path, opinion, paragraph)
+        if paragraph is not None
+        else window_case_id(
+            path,
+            opinion,
+            window[0],  # type: ignore[index]
+        )
+    )
+    return (
+        key,
+        path,
+        opinion,
+        paragraph,
+        as_of,
+        result.query,
+        sorted(gold),
+        quality,
+        snapshot_id,
+        MASKER_VERSION,
+        source,
+        window[0] if window else None,
+        window[1] if window else None,
+    )
 
 
 def _links_by_judgment(conn: psycopg.Connection):
@@ -109,6 +220,48 @@ def _links_by_judgment(conn: psycopg.Connection):
         links[(opinion, number)].append((cited, *rest))
     if current is not None:
         yield (*head, links)
+
+
+def _unnumbered(conn: psycopg.Connection):
+    """(path, Opinion, Decision date, Text quality) for each Judgment with no numbered paragraphs that
+    has a Resolved Citation in its unnumbered block."""
+    return conn.execute(
+        "SELECT DISTINCT c.citing_path, c.opinion, j.decision_date, j.text_quality"
+        " FROM citations c JOIN judgments j ON j.path = c.citing_path"
+        " WHERE c.paragraph IS NULL AND c.cited_path IS NOT NULL"
+        " AND NOT EXISTS (SELECT 1 FROM paragraphs p WHERE p.path = c.citing_path AND p.number IS NOT NULL)"
+        " ORDER BY c.citing_path, c.opinion"
+    ).fetchall()
+
+
+def _windows(conn: psycopg.Connection, path: str, opinion: int) -> list[tuple[int, int]]:
+    """The body windows of `chunk`, so a query covers exactly one index chunk."""
+    return conn.execute(
+        "SELECT char_start, char_end FROM chunks"
+        " WHERE path = %s AND opinion = %s AND section = 'body' AND paragraph IS NULL"
+        " AND chunker_version = %s ORDER BY ordinal",
+        [path, opinion, CHUNKER_VERSION],
+    ).fetchall()
+
+
+def _citations(conn: psycopg.Connection, path: str, opinion: int) -> list[tuple]:
+    """Every Citation span of the Opinion, resolved or not, with the Resolved Judgment's metadata."""
+    return conn.execute(
+        "SELECT c.cited_path, k.decision_date, k.clean_text_sha256 IS NOT NULL, k.petitioner,"
+        " k.respondent, k.citation, c.char_start, c.char_end"
+        " FROM citations c LEFT JOIN judgments k ON k.path = c.cited_path"
+        " WHERE c.citing_path = %s AND c.opinion = %s ORDER BY c.char_start",
+        [path, opinion],
+    ).fetchall()
+
+
+def _resolved(window_citations: list[tuple]) -> list[tuple]:
+    """One row per cited Judgment in the window: `_gold` counts cited Judgments, not mentions."""
+    found: dict[str, tuple] = {}
+    for row in window_citations:
+        if row[0] is not None:
+            found.setdefault(row[0], row[:6])
+    return list(found.values())
 
 
 def _gold(cited: list[tuple], as_of, report: MaskReport) -> dict[str, dict]:

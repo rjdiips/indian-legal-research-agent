@@ -7,7 +7,14 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from legal_agent.eval.mask import MaskReport, _gold
-from legal_agent.eval.masking import Dropped, Gold, Masked, mask
+from legal_agent.eval.masking import (
+    MAX_DISTINCTIVE_DOCUMENTS,
+    Dropped,
+    Gold,
+    Masked,
+    distinctive_words,
+    mask,
+)
 
 FILLER = (
     "The learned counsel submitted that the principle is settled and that the High Court was wrong "
@@ -70,6 +77,36 @@ def test_a_generic_party_is_not_a_leak():
     assert isinstance(mask(text, [], Gold(names=("State of Punjab",))), Masked)
 
 
+def test_a_distinctive_word_of_a_gold_name_left_in_the_text_is_a_leak():
+    text = f"{FILLER} Burmah was the authority relied on for the rule."
+    got = mask(text, [], Gold(names=("Burmah Shell",), distinctive=("burmah",)))
+    assert got == Dropped("leak_name", "word")
+
+
+def test_only_a_whole_distinctive_word_is_a_leak():
+    text = f"{FILLER} Burbank and the surrounding area are not the case."
+    assert isinstance(mask(text, [], Gold(distinctive=("burmah",))), Masked)
+
+
+def test_distinctive_words_are_matched_in_any_case():
+    text = f"{FILLER} SHANKAR was the authority relied on for the rule."
+    assert mask(text, [], Gold(distinctive=("shankar",))) == Dropped("leak_name", "word")
+
+
+def test_distinctive_words_need_four_letters_and_skip_a_generic_party():
+    names = ("Burmah Shell", "State of Punjab", "Ram")
+    frequencies = {"burmah": 3, "shell": 2_000, "state": 10_000, "punjab": 500}
+
+    words = distinctive_words(names, frequencies)
+
+    assert words == ("burmah",)  # `shell` is too common, the generic name and `ram` are skipped
+
+
+def test_a_word_over_the_frequency_limit_is_not_distinctive():
+    over = MAX_DISTINCTIVE_DOCUMENTS + 1
+    assert distinctive_words(("Burmah Shell",), {"burmah": over, "shell": over}) == ()
+
+
 def test_a_gold_citation_string_left_in_the_text_is_a_leak():
     text = f"{FILLER} The rule in [2013] 6 S.C.R. 453 applies."
     got = mask(text, [], Gold(citations=("[2013] 6 S.C.R. 453",)))
@@ -94,8 +131,10 @@ def test_markers_do_not_count_as_words():
     st.sampled_from(["[2013] 6 S.C.R. 453", "2022 INSC 853"]),
     st.booleans(),
     st.booleans(),
+    st.booleans(),
 )
-def test_no_kept_query_holds_a_gold_name_or_citation(noise, name, cite, mask_name, mask_cite):
+def test_no_kept_query_holds_a_gold_name_or_citation(noise, name, cite, mask_name, mask_cite, mask_word):
+    distinctive = (norm_party_name_word := name.split()[0].lower(),)
     text = f"{FILLER} {noise} {name} {cite} {FILLER}"
     start_name = len(FILLER) + 1 + len(noise) + 1
     start_cite = start_name + len(name) + 1
@@ -104,11 +143,15 @@ def test_no_kept_query_holds_a_gold_name_or_citation(noise, name, cite, mask_nam
         spans.append((start_name, start_name + len(name)))
     if mask_cite:
         spans.append((start_cite, start_cite + len(cite)))
-    got = mask(text, spans, Gold(names=(name,), citations=(cite,)))
+    word_start = start_name
+    if mask_word:
+        spans.append((word_start, word_start + len(norm_party_name_word)))
+    got = mask(text, spans, Gold(names=(name,), citations=(cite,), distinctive=distinctive))
     if isinstance(got, Masked):
         low = got.query.lower()
         assert name.lower() not in low
         assert cite.lower() not in low
+        assert norm_party_name_word not in low
 
 
 def test_and_joins_markers_in_any_case():

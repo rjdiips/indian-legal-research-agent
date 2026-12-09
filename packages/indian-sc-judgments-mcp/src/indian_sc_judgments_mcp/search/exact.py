@@ -22,16 +22,23 @@ _CHUNKS_PER_JUDGMENT = 3
 
 
 def search(
-    conn: psycopg.Connection, query: str, as_of_date: dt.date, *, limit: int = _DEFAULT_LIMIT
+    conn: psycopg.Connection,
+    query: str,
+    as_of_date: dt.date,
+    *,
+    limit: int = _DEFAULT_LIMIT,
+    embedded_only: bool = False,
 ) -> list[ChunkHit]:
+    """Citation strings and statute-section keys in the query. With `embedded_only`, only chunks
+    that have a vector can match (verification 1, fix 4)."""
     hits: list[ChunkHit] = []
     for citation in _citations(query):
         path = _resolve(conn, citation, as_of_date)
         if path:
-            hits += _chunks_for(conn, path, as_of_date, _CHUNKS_PER_JUDGMENT)
+            hits += _chunks_for(conn, path, as_of_date, _CHUNKS_PER_JUDGMENT, embedded_only)
     keys = section_keys(query)
     if keys:
-        hits += _chunks_for_keys(conn, keys, as_of_date, limit)
+        hits += _chunks_for_keys(conn, keys, as_of_date, limit, embedded_only)
     return _dedupe(hits)[:limit]
 
 
@@ -82,22 +89,28 @@ def _resolve_scr(conn, citation: Citation, as_of_date: dt.date) -> list[tuple]:
     ).fetchall()
 
 
-def _chunks_for(conn, path: str, as_of_date: dt.date, limit: int) -> list[ChunkHit]:
+def _chunks_for(
+    conn, path: str, as_of_date: dt.date, limit: int, embedded_only: bool = False
+) -> list[ChunkHit]:
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date, 1.0"
         " FROM chunks WHERE path = %s AND decision_date IS NOT NULL AND decision_date < %s"
-        " ORDER BY ordinal LIMIT %s",
+        + (" AND embedding IS NOT NULL" if embedded_only else "")
+        + " ORDER BY ordinal LIMIT %s",
         [path, as_of_date, limit],
     ).fetchall()
     return [ChunkHit(*row) for row in rows]
 
 
-def _chunks_for_keys(conn, keys: list[str], as_of_date: dt.date, limit: int) -> list[ChunkHit]:
+def _chunks_for_keys(
+    conn, keys: list[str], as_of_date: dt.date, limit: int, embedded_only: bool = False
+) -> list[ChunkHit]:
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date, 0.5"
         " FROM chunks WHERE section_keys && %s::text[]"
         " AND decision_date IS NOT NULL AND decision_date < %s"
-        " ORDER BY path, ordinal LIMIT %s",
+        + (" AND embedding IS NOT NULL" if embedded_only else "")
+        + " ORDER BY path, ordinal LIMIT %s",
         [keys, as_of_date, limit],
     ).fetchall()
     return [ChunkHit(*row) for row in rows]

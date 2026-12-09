@@ -2,9 +2,10 @@
 
 Pure: the cleaned text and the paragraph spans go in; chunks come out. One chunk covers each
 numbered Pinpoint paragraph. A paragraph over `MAX_WORDS` splits at sentence boundaries, and every
-part keeps the paragraph's number. The text before the first numbered paragraph is one `headnote`
-chunk, because it is the editor's headnote or the Judgment's opening. A Judgment with no numbered
-paragraphs has one `body` chunk for the whole text.
+part keeps the paragraph's number. The text before the first numbered paragraph is split the same way
+into `headnote` chunks, because it is the editor's headnote or the Judgment's opening. A Judgment
+with no numbered paragraphs has `body` chunks for the whole text, with paragraph NULL: dense search
+and the reranker read only 512 tokens, so a whole text of thousands of words must be windowed too.
 """
 
 from __future__ import annotations
@@ -14,7 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
-CHUNKER_VERSION = "1"
+CHUNKER_VERSION = "2"
 MAX_WORDS = 400
 
 # A sentence ends after `.`, `!` or `?`, a closing mark, and whitespace, before a capital letter,
@@ -69,12 +70,23 @@ def chunk_judgment(text: str, paragraphs: list[Span]) -> list[Chunk]:
     numbered = sorted((p for p in paragraphs if p.number is not None), key=lambda p: p.start)
     found: list[Chunk] = []
     if numbered:
-        headnote = _trimmed(text, 0, numbered[0].start)
-        if headnote:
-            found.append(Chunk(1, numbered[0].opinion, None, "headnote", *headnote))
+        for start, end in _windows(text, 0, numbered[0].start):
+            if end <= start:  # a split at whitespace must not make an empty chunk
+                continue
+            found.append(
+                Chunk(
+                    len(found) + 1,
+                    numbered[0].opinion,
+                    None,
+                    "headnote",
+                    start,
+                    end,
+                    text[start:end],
+                )
+            )
         for paragraph in numbered:
             for start, end in _windows(text, paragraph.start, paragraph.end):
-                if end <= start:  # a split at whitespace must not make an empty chunk
+                if end <= start:
                     continue
                 found.append(
                     Chunk(
@@ -89,9 +101,11 @@ def chunk_judgment(text: str, paragraphs: list[Span]) -> list[Chunk]:
                 )
         return found
 
-    whole = _trimmed(text, 0, len(text))
-    if whole:
-        found.append(Chunk(1, 1, None, "body", *whole))
+    opinion = paragraphs[0].opinion if paragraphs else 1
+    for start, end in _windows(text, 0, len(text)):
+        if end <= start:
+            continue
+        found.append(Chunk(len(found) + 1, opinion, None, "body", start, end, text[start:end]))
     return found
 
 

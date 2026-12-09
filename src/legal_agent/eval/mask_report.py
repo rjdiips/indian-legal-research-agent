@@ -44,7 +44,10 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         " SELECT DISTINCT ON (m.case_id, g.path) c.method"
         " FROM masked_cases m CROSS JOIN LATERAL unnest(m.gold) AS g(path)"
         " JOIN citations c ON c.citing_path = m.citing_path AND c.opinion = m.opinion"
-        "   AND c.paragraph = m.paragraph AND c.cited_path = g.path"
+        "   AND c.cited_path = g.path"
+        "   AND ((m.source = 'paragraph' AND c.paragraph = m.paragraph)"
+        "        OR (m.source = 'window' AND c.char_start >= m.window_start"
+        "            AND c.char_start < m.window_end))"
         " WHERE m.snapshot_id = %(s)s"
         " ORDER BY m.case_id, g.path, array_position(%(order)s::text[], c.method)"
         ") t GROUP BY method ORDER BY count(*) DESC, method",
@@ -65,13 +68,15 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
     )[0]
     no_text_by_decade = rows(
         f"SELECT {_DECADE.format(col='k.decision_date')}, count(*) FROM ("
-        " SELECT DISTINCT c.citing_path, c.opinion, c.paragraph, c.cited_path FROM citations c"
-        " WHERE c.paragraph IS NOT NULL AND c.cited_path IS NOT NULL) l"
+        " SELECT DISTINCT c.citing_path, c.opinion, c.paragraph, c.char_start, c.cited_path"
+        " FROM citations c WHERE c.cited_path IS NOT NULL"
+        " AND (c.paragraph IS NOT NULL OR NOT EXISTS"
+        "   (SELECT 1 FROM paragraphs p WHERE p.path = c.citing_path AND p.number IS NOT NULL))) l"
         " JOIN judgments k ON k.path = l.cited_path WHERE k.clean_text_sha256 IS NULL GROUP BY 1 ORDER BY 1"
     )
     samples = rows(
-        "SELECT m.case_id, m.query, m.gold, m.citing_path, m.paragraph FROM masked_cases m"
-        " WHERE m.snapshot_id = %(s)s ORDER BY md5(m.case_id) LIMIT %(n)s",
+        "SELECT m.case_id, m.query, m.gold, m.citing_path, m.paragraph, m.source, m.window_start"
+        " FROM masked_cases m WHERE m.snapshot_id = %(s)s ORDER BY md5(m.case_id) LIMIT %(n)s",
         n=_SAMPLES,
     )
 
@@ -105,6 +110,7 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
             [*mask_report.dropped.items(), ("no_date", mask_report.no_date_cases)],
         ),
         "`no_date` means the Citing Judgment or a Gold Judgment has no Decision date.",
+        f"Of `leak_name`, the distinctive-word part dropped {mask_report.dropped_by_word} cases.",
         "",
         f"Gold Judgments in the {sum(mask_report.dropped.values())} cases dropped after masking:"
         f" {mask_report.gold_dropped}. The Gold Judgments above are only those of kept cases.",
@@ -113,19 +119,32 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         " Resolution error: a Judgment cannot cite a later one.",
         "",
         *table(("Reason", "Cited Judgments"), list(mask_report.excluded.items())),
-        "Resolved Citations outside the numbered paragraphs (never a case):",
+        "Resolved Citations outside the numbered paragraphs (a paragraph case never uses them):",
         "",
         *table(
             ("Place", "Resolved Citations"),
             [
                 ("Before the first numbered paragraph (headnote, `Case Law Reference` lists)", before_first),
-                ("In the unnumbered block of Judgments with no numbered paragraphs", no_numbered),
+                (
+                    "In the unnumbered block of Judgments with no numbered paragraphs (window cases)",
+                    no_numbered,
+                ),
                 ("Elsewhere without a paragraph number", unnumbered_total - before_first - no_numbered),
             ],
         ),
-        "Cited Judgments without text (one per paragraph and Judgment), by decade of the Cited Judgment:",
+        "Cited Judgments without text (one per paragraph or window and Judgment), by decade of the"
+        " Cited Judgment:",
         "",
         *table(("Decade", "Cited Judgments without text"), no_text_by_decade),
+        "## Cases by source",
+        "",
+        *table(
+            ("Source", "Cases"),
+            rows(
+                "SELECT source, count(*) FROM masked_cases WHERE snapshot_id = %(s)s"
+                " GROUP BY source ORDER BY source"
+            ),
+        ),
         "## Cases by decade of the Citing Judgment",
         "",
         *table(
@@ -163,15 +182,16 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         f"## Sample cases ({_SAMPLES}, chosen by hash)",
         "",
     ]
-    for case_id, query, gold, citing, paragraph in samples:
+    for case_id, query, gold, citing, paragraph, source, window_start in samples:
         titles = [
             t or p
             for p, t in rows(
                 "SELECT path, title FROM judgments WHERE path = ANY(%(g)s) ORDER BY path", g=gold
             )
         ]
+        place = f"paragraph {paragraph}" if source == "paragraph" else f"window from {window_start}"
         lines += [
-            f"### `{case_id}` ({citing}, paragraph {paragraph})",
+            f"### `{case_id}` ({citing}, {place})",
             "",
             _quote(query),
             "",

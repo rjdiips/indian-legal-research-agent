@@ -1,6 +1,6 @@
 """The chunker is a pure function: cleaned text and paragraph offsets in, chunks out (ticket 07)."""
 
-from indian_sc_judgments_mcp.search.chunk import MAX_WORDS, ParagraphSpan, chunk_judgment
+from indian_sc_judgments_mcp.search.chunk import CHUNKER_VERSION, MAX_WORDS, ParagraphSpan, chunk_judgment
 
 
 def para(ordinal: int, number: int | None, start: int, end: int, opinion: int = 1) -> ParagraphSpan:
@@ -10,9 +10,7 @@ def para(ordinal: int, number: int | None, start: int, end: int, opinion: int = 
 def test_one_chunk_for_each_numbered_paragraph():
     text = "Headnote words.\n1. First paragraph.\n2. Second paragraph."
     first, second = text.index("1."), text.index("2.")
-    chunks = chunk_judgment(
-        text, [para(1, 1, first, second), para(2, 2, second, len(text))]
-    )
+    chunks = chunk_judgment(text, [para(1, 1, first, second), para(2, 2, second, len(text))])
 
     assert [(c.paragraph, c.section, c.text) for c in chunks] == [
         (None, "headnote", "Headnote words."),
@@ -87,3 +85,34 @@ def test_no_chunk_has_an_empty_text():
     text = "   "
     assert chunk_judgment(text, [para(1, 1, 0, len(text))]) == []
 
+
+def test_a_long_unnumbered_text_is_split_into_ordered_body_windows():
+    body = " ".join(f"This is sentence number {i} with some words in it." for i in range(300))
+    chunks = chunk_judgment(body, [para(1, None, 0, len(body))])
+
+    assert len(chunks) >= 8
+    assert all(c.section == "body" and c.paragraph is None for c in chunks)
+    assert all(len(c.text.split()) <= MAX_WORDS for c in chunks)
+    assert [c.start for c in chunks] == sorted(c.start for c in chunks)
+    assert " ".join(c.text for c in chunks).split() == body.split()
+    assert all(body[c.start : c.end] == c.text for c in chunks)
+    # Every part but the last ends at a sentence end.
+    assert all(c.text.rstrip().endswith(".") for c in chunks[:-1])
+
+
+def test_a_long_headnote_is_split_the_same_way():
+    headnote = " ".join(f"Headnote sentence {i} names a case and its rule." for i in range(100))
+    text = f"{headnote}\n1. The first numbered paragraph."
+    first = text.index("1.")
+    chunks = chunk_judgment(text, [para(1, 1, first, len(text))])
+
+    windows = [c for c in chunks if c.section == "headnote"]
+    assert len(windows) >= 2
+    assert all(c.paragraph is None for c in windows)
+    assert all(len(c.text.split()) <= MAX_WORDS for c in windows)
+    assert " ".join(c.text for c in windows).split() == headnote.split()
+    assert all(text[c.start : c.end] == c.text for c in windows)
+
+
+def test_the_chunker_version_is_bumped_for_windows():
+    assert CHUNKER_VERSION == "2"

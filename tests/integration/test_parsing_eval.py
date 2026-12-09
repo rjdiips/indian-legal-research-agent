@@ -67,9 +67,9 @@ def _tar(home, files: dict[str, str]) -> None:
 def home(conn, tmp_path):
     home = _corpus(conn, tmp_path, {CITING: TEXT, EARLY: EARLY_TEXT}, {}, own=OWN)
     cite(conn, data_home=home)
-    mask_cases(conn, data_home=home)
     migrate(conn, MIGRATIONS_DIR)
-    build_chunks(conn, data_home=home)
+    build_chunks(conn, data_home=home)  # mask needs the windows and the term frequencies
+    mask_cases(conn, data_home=home)
     conn.execute(
         "UPDATE chunks SET embedding = (SELECT array_agg(((ordinal * 31 + d) % 17)::float4 / 17)"
         "::halfvec(1024) FROM generate_series(1, 1024) d), embed_model = 'fake'"

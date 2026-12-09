@@ -158,3 +158,48 @@ def test_the_metrics_are_finite(conn, home, postgres_url):
     for config in report.outcomes.values():
         for outcome in config.values():
             assert math.isfinite(sum(outcome.timings.values()))
+
+
+def test_bm25_through_retrieval_eval_sees_only_embedded_judgments(conn, tmp_path, postgres_url):
+    # 120 Judgments each match `zyzzyva`; half of the chunks (60 whole Judgments) have a vector.
+    paths = [f"2099_1_{i + 1:03d}_20" for i in range(120)]
+    texts = {
+        path: (
+            "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+            "1. The rare word zyzzyva is in this paragraph.\n"
+            "2. The rare word zyzzyva is also in this paragraph.\n"
+        )
+        for path in paths
+    }
+    home = _corpus(
+        conn, tmp_path, texts, {}, own={path: dict(decision_date=dt.date(1990, 1, 1)) for path in paths}
+    )
+    build_chunks(conn, data_home=home)
+    embedded = paths[:60]
+    conn.execute(
+        "UPDATE chunks SET embedding = (SELECT array_agg(1.0 / sqrt(1024))::halfvec(1024)"
+        " FROM generate_series(1, 1024)), embed_model = 'fake' WHERE path = ANY(%s)",
+        [embedded],
+    )
+    snapshot = conn.execute("SELECT snapshot_id FROM snapshots LIMIT 1").fetchone()[0]
+    conn.execute(
+        "INSERT INTO masked_cases (case_id, citing_path, opinion, paragraph, as_of_date, query,"
+        " gold, text_quality, snapshot_id, masker_version)"
+        " VALUES ('case-bm25', %s, 1, 1, %s, %s, %s, 'born_digital', %s, '2')",
+        [paths[0], dt.date(2010, 1, 1), f"zyzzyva {FILL}", [paths[0]], snapshot],
+    )
+
+    report = retrieval_eval(
+        conn,
+        data_home=home,
+        dsn=postgres_url,
+        embed=FakeEmbed([1.0 / math.sqrt(1024)] * 1024),
+        reranker=None,
+        model_name="fake",
+        machine={"device": "cpu", "cpu": "test", "threads": 1, "load": "0.0"},
+    )
+
+    assert report.searchable == 60
+    ranked = report.outcomes["bm25"]["case-bm25"].ranked
+    assert len(ranked) == 50  # the channels fill their list with embedded Judgments only
+    assert set(ranked) <= set(embedded) and report.checked_removed == 0

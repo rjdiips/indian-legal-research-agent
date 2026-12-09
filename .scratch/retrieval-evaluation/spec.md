@@ -51,27 +51,27 @@ The work has seven parts. Each is a command, and each writes a report where one 
 
 ### Masked cases: selection
 
-5. As an evaluator, I want one Masked case for each numbered Pinpoint paragraph that cites at least one usable Judgment, so that each passage counts once.
+5. As an evaluator, I want one Masked case for each numbered Pinpoint paragraph that cites at least one usable Judgment, so that each passage counts once. In a Judgment with no numbered paragraphs, I want one Masked case for each body chunk window (story 24) that cites at least one usable Judgment. Otherwise the decades before the 1990s have almost no cases (changed after verification 1, 2026-12-09).
 6. As an evaluator, I want the Gold set of a case to hold every distinct Judgment that a Resolved Citation in the paragraph points to, if that Judgment has text and an earlier Decision date. Then a paragraph that cites three cases has three correct answers, not one correct answer and two wrong ones.
 7. As an evaluator, I want `as_of_date` to be the Citing Judgment's Decision date, and every search to see only Judgments decided strictly before it (`decision_date < as_of_date`). Then neither the Citing Judgment nor a later Judgment can be a result.
 8. As an evaluator, I want a Cited Judgment decided on or after the Citing Judgment's Decision date left out of the Gold set and counted as `cited_not_earlier`. A Judgment cannot cite a later one, so such a link is a Resolution error.
 9. As an evaluator, I want a case whose Citing Judgment or Gold Judgment has no Decision date left out and counted as `no_date`.
-10. As an evaluator, I want Citations outside the numbered paragraphs left out. On the 12 Nov run, 153,910 of 304,138 Resolved Citations have no paragraph number. 153,072 of them are before the first numbered paragraph, mostly in the headnote and `Case Law Reference` lists, which the editor writes, not the court. The other 838 are in the unnumbered block of the 67 Judgments with no numbered paragraphs. The report states both counts.
+10. As an evaluator, I want Citations before the first numbered paragraph left out (Citations in Judgments with no numbered paragraphs are used, story 5). On the 12 Nov run, 153,910 of 304,138 Resolved Citations have no paragraph number. 153,072 of them are before the first numbered paragraph, mostly in the headnote and `Case Law Reference` lists, which the editor writes, not the court. The other 838 are in the unnumbered block of the 67 Judgments with no numbered paragraphs. The report states both counts.
 11. As an evaluator, I want Resolved Citations to Judgments without text counted by the decade of the Cited Judgment.
 
 ### Masked cases: masking
 
-12. As an evaluator, I want the query to be the whole numbered paragraph, so that no window size needs tuning.
+12. As an evaluator, I want the query to be the whole numbered paragraph. In a Judgment with no numbered paragraphs, the query is the body chunk window that holds the Citation, so the query and the index use the same windows.
 13. As an evaluator, I want every Citation span in the paragraph replaced by `[CITATION]`, whatever its Citation category and whether or not it is Resolved. This includes strings, case names, Supra mentions and Short names.
 14. As an evaluator, I want markers joined only by spaces or punctuation (`:`, `=`, `;`, `,`, `and`) merged into one `[CITATION]`, so that a Parallel citation or a list of cases does not become a long row of markers.
-15. As an evaluator, I want a case dropped as `leak_name` if a Gold Judgment's party name (petitioner or respondent from metadata, normalised with `norm_party`) is still in the query. Generic parties (`is_generic`) do not count.
+15. As an evaluator, I want a case dropped as `leak_name` if a Gold Judgment's party name (petitioner or respondent from metadata, normalised with `norm_party`) is still in the query, or if any *distinctive word* of that name is. A distinctive word has at least 4 letters, is not in a Generic party (`is_generic`), and is in few chunks (low document frequency). Verification 1 found partial names such as "Burmah [CITATION]" and spelling variants that the whole-name check missed.
 16. As an evaluator, I want a case dropped as `leak_citation` if a Gold Judgment's metadata citation string is still in the query.
 17. As an evaluator, I want a case with fewer than 25 words after masking dropped as `too_short`. Such paragraphs are mostly lists of cases.
 18. As an evaluator, I want the pinpoint text after a citation string (`para 1159, per Sikri CJ`) kept. It names a paragraph and a judge, not the case. The report gives the number of cases that contain it.
 
 ### Masked cases: storage and report
 
-19. As an evaluator, I want each case to have a stable `case_id`: the hash of its Citing Judgment `path`, Opinion and paragraph number. Then a rerun gives the same ids.
+19. As an evaluator, I want each case to have a stable `case_id`: the hash of its Citing Judgment `path`, Opinion and paragraph number, or, for a body chunk window, of `path`, Opinion and the window's start offset. Then a rerun gives the same ids.
 20. As an evaluator, I want each case to store:
     - its query and Gold set;
     - its Citing Judgment, Opinion and paragraph number;
@@ -94,8 +94,8 @@ The work has seven parts. Each is a command, and each writes a report where one 
 ### Chunks and indexes
 
 23. As a searcher, I want one chunk for each numbered Pinpoint paragraph, so that a result points to a paragraph that the agent can cite.
-24. As a searcher, I want a paragraph over 400 words split at sentence boundaries into chunks of at most 400 words. Every part keeps its paragraph number.
-25. As a searcher, I want the text before the first numbered paragraph (the headnote, where present) stored as one chunk with section `headnote`. All other chunks have section `body`.
+24. As a searcher, I want a paragraph over 400 words split at sentence boundaries into chunks of at most 400 words. Every part keeps its paragraph number. The same windows split the headnote and the whole text of a Judgment with no numbered paragraphs (paragraph NULL). Half the corpus (19,051 Judgments) has no numbered paragraphs, with a median of about 3,400 words (changed after verification 1).
+25. As a searcher, I want the text before the first numbered paragraph (the headnote, where present) stored as chunks with section `headnote`. All other chunks have section `body`.
 26. As a searcher, I want each chunk to store the statute-section keys it mentions, so that the exact-match channel can find "Section 438 CrPC" however it is written.
 27. As a searcher, I want BM25 on the chunk text through ParadeDB `pg_search`, so that keyword search is true BM25 (with IDF), works with the date filter in one SQL query, and needs no model.
 28. As a searcher, I want `bge-m3` dense vectors stored as `halfvec(1024)`. On 2026-12-07, a test on 200 masked queries and 15,000 paragraphs gave the same recall@50, nDCG@10 and MRR with 16-bit and 32-bit vectors, with 99.97% top-50 overlap.
@@ -121,7 +121,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 
 41. As an evaluator, I want the configurations BM25, dense and hybrid run on all Masked cases.
 42. As an evaluator, I want "hybrid", "hybrid plus reranker" and "plus graph expansion" also run on one stable-hash sample of 2,000 Masked cases, so that the reranking gain and the expansion gain compare the same cases.
-43. As an evaluator, I want every configuration in one comparison to search the same set of Judgments: those whose chunks all have vectors. The report states that set (Judgment count and Decision-date range). Masked cases with a Gold Judgment outside the set are left out and counted.
+43. As an evaluator, I want every configuration in one comparison to search the same set of Judgments: those whose chunks all have vectors. The report states that set (Judgment count and Decision-date range). Masked cases with a Gold Judgment outside the set are left out and counted. The restriction is applied inside every channel (BM25, dense, exact-match, graph expansion), not by removing results afterwards, so no channel fills its list with Judgments that are then removed (changed after verification 1).
 44. As an evaluator, I want recall@50, nDCG@10 and MRR for each configuration:
     - recall@50 is the share of the Gold set in the top 50;
     - MRR uses the rank of the first Gold Judgment;

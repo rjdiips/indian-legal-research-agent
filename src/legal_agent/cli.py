@@ -17,7 +17,7 @@ legal-agent embed                             # bge-m3 vectors for the chunks, r
 legal-agent retrieval-eval                    # compare BM25, dense, hybrid, reranker and expansion
 legal-agent parsing-eval                      # re-parse the fixed sample with Docling and compare
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
-legal-agent run                               # ingest, extract, clean, cite, mask and chunk, then report
+legal-agent run                               # ingest, extract, clean, cite, chunk and mask, then report
 legal-agent run --tar-years 1950-2026         # ... for every Reporter year
 """
 
@@ -123,7 +123,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands.add_parser(
         "mask",
-        help="build the Masked retrieval cases from the Citations (rerun-safe) and write reports/masked-*.md",
+        help="build the Masked retrieval cases from the Citations (run chunk first; rerun-safe) and write"
+        " reports/masked-*.md",
     )
     commands.add_parser(
         "chunk",
@@ -154,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     run = commands.add_parser(
         "run",
-        help=f"ingest, extract-text, clean-text, cite and mask for English tars, then report"
+        help=f"ingest, extract-text, clean-text, cite, chunk and mask for English tars, then report"
         f" (default {_DEFAULT_TAR_YEARS})",
     )
     run.add_argument(
@@ -260,7 +261,11 @@ def _clean_text(conn: psycopg.Connection, home: Path) -> int:
 
 def _mask(conn: psycopg.Connection, home: Path) -> int:
     migrate(conn, MIGRATIONS_DIR)
-    report = mask_cases(conn, data_home=home)
+    try:
+        report = mask_cases(conn, data_home=home)
+    except LookupError as missing:
+        print(str(missing), file=sys.stderr)
+        return 2
     print(f"report -> {write_masked_report(conn, report, REPORTS_DIR)}")
     print(f"masked cases -> table masked_cases (Snapshot {report.snapshot_id[:12]})")
     print(f"  {'cases':<24}{report.cases}")

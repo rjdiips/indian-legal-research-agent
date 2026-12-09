@@ -42,8 +42,11 @@ async def search_judgments(
     bm25_max_terms: int | None = None,
     graph_expansion: bool = False,
     reranker: Reranker | None = None,
+    embedded_only: bool = False,
 ) -> SearchResult:
-    """Search for Judgments decided strictly before `as_of_date`."""
+    """Search for Judgments decided strictly before `as_of_date`. With `embedded_only`, every
+    channel reads only chunks that have a vector, so a comparison sees one Judgment set
+    (verification 1, fix 4)."""
     timings: dict[str, float] = {}
     paging = channels is None
     if paging:
@@ -63,7 +66,7 @@ async def search_judgments(
 
     while True:
         active = (
-            _channels(query, as_of_date, mode, dsn, embed, chunks, bm25_max_terms)  # type: ignore
+            _channels(query, as_of_date, mode, dsn, embed, chunks, bm25_max_terms, embedded_only)  # type: ignore
             if paging
             else channels
         )
@@ -85,7 +88,9 @@ async def search_judgments(
         if not dsn:
             raise ValueError("graph expansion needs `dsn`, to read the citation graph")
         started = time.perf_counter()
-        judgments = await asyncio.to_thread(_expand_with_connection, dsn, judgments, as_of_date)
+        judgments = await asyncio.to_thread(
+            _expand_with_connection, dsn, judgments, as_of_date, embedded_only
+        )
         timings["expansion"] = time.perf_counter() - started
     else:
         judgments = judgments[:limit]
@@ -126,6 +131,7 @@ def _channels(
     embed: Callable[[str], Sequence[float]] | None,
     chunk_limit: int = 200,
     bm25_max_terms: int | None = None,
+    embedded_only: bool = False,
 ) -> list[Channel]:
     def channel(fn) -> Channel:
         async def run() -> list[ChunkHit]:
@@ -136,7 +142,12 @@ def _channels(
     channels = [
         channel(
             lambda conn: bm25.search(
-                conn, query, as_of_date, limit=chunk_limit, max_terms=bm25_max_terms
+                conn,
+                query,
+                as_of_date,
+                limit=chunk_limit,
+                max_terms=bm25_max_terms,
+                embedded_only=embedded_only,
             )
         )
     ]
@@ -154,16 +165,18 @@ def _channels(
 
     channels += [
         run_dense,
-        channel(lambda conn: exact.search(conn, query, as_of_date, limit=chunk_limit)),
+        channel(
+            lambda conn: exact.search(conn, query, as_of_date, limit=chunk_limit, embedded_only=embedded_only)
+        ),
     ]
     return channels
 
 
 def _expand_with_connection(
-    dsn: str, judgments: list[JudgmentHit], as_of_date: dt.date
+    dsn: str, judgments: list[JudgmentHit], as_of_date: dt.date, embedded_only: bool = False
 ) -> list[JudgmentHit]:
     with psycopg.connect(dsn, autocommit=True) as conn:
-        return expansion.expand(conn, judgments, as_of_date)
+        return expansion.expand(conn, judgments, as_of_date, embedded_only=embedded_only)
 
 
 def _with_connection(dsn: str, fn) -> list[ChunkHit]:

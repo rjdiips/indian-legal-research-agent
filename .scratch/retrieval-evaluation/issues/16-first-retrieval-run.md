@@ -2,7 +2,7 @@
 
 **What to build:** Nothing new. Embed the Judgments decided from 2015 on, and run `retrieval-eval` on that set. Commit the report. See the [spec](../spec.md), story 43.
 
-**Blocked by:** 03, 15
+**Blocked by:** 03, 15, 20
 
 **Status:** ready-for-agent
 

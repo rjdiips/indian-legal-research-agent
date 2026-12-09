@@ -5,7 +5,8 @@ import datetime as dt
 import pytest
 from test_cite import CITING, _corpus
 
-from indian_sc_judgments_mcp.search.bm25 import query_terms, search
+from indian_sc_judgments_mcp.search import terms as indexed
+from indian_sc_judgments_mcp.search.bm25 import search, select_terms
 from indian_sc_judgments_mcp.search.index import build_chunks
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 
@@ -32,19 +33,32 @@ def home(conn, tmp_path):
     return home
 
 
-def test_the_query_uses_every_term_after_stop_words():
-    terms = query_terms("The anticipatory bail under section 438 of the Code")
+def test_the_query_uses_every_term_after_stop_words(conn):
+    migrate(conn, MIGRATIONS_DIR)
+    words = indexed.tokenize(conn, "The anticipatory bail under section 438 of the Code")
 
-    assert terms == ["anticipatory", "bail", "under", "section", "438", "code"]
+    assert select_terms(words) == ["anticipatory", "bail", "under", "section", "438", "code"]
 
 
-def test_the_citation_marker_is_not_a_term():
-    assert query_terms("[CITATION] anticipatory bail [CITATION]") == ["anticipatory", "bail"]
+def test_the_citation_marker_is_not_a_term(conn):
+    migrate(conn, MIGRATIONS_DIR)
+    words = indexed.tokenize(conn, " anticipatory bail ")
+
+    assert select_terms(words) == ["anticipatory", "bail"]
+
+
+def test_query_terms_are_tokenised_like_the_bm25_index(conn):
+    migrate(conn, MIGRATIONS_DIR)
+    # `to_tsvector('simple')` would split these differently (`bank`, `co-operative`).
+    words = indexed.tokenize(conn, "The co-operative bank's Section 438")
+
+    assert words == ["the", "co", "operative", "bank's", "section", "438"]
+    assert select_terms(words) == ["co", "operative", "bank's", "section", "438"]
 
 
 def test_the_idf_setting_keeps_the_rarest_terms():
-    terms = query_terms(
-        "common rare rarest",
+    terms = select_terms(
+        ["common", "rare", "rarest"],
         max_terms=2,
         document_frequency={"common": 100, "rare": 5, "rarest": 1},
         total_documents=100,
@@ -53,11 +67,37 @@ def test_the_idf_setting_keeps_the_rarest_terms():
     assert terms == ["rarest", "rare"]
 
 
+def test_chunk_lays_up_the_cached_frequencies(conn, home):
+    total = indexed.total_documents(conn)
+    rows = conn.execute("SELECT term, ndoc FROM chunk_terms ORDER BY term").fetchall()
+
+    assert total == conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+    frequencies = dict(rows)
+    assert frequencies["zyzzyva"] == 2  # one chunk in each Judgment
+    assert indexed.document_frequencies(conn, ["zyzzyva", "missing"]) == {"zyzzyva": 2}
+
+
 def test_bm25_finds_a_chunk_by_a_rare_word_under_the_date_filter(conn, home):
     hits = search(conn, "zyzzyva", dt.date(2005, 1, 1))
 
     assert [h.path for h in hits] == [CITING]
     assert hits[0].paragraph == 1 and "zyzzyva" in hits[0].text
+
+
+def test_the_date_filter_runs_inside_the_bm25_scan(conn, home):
+    import json
+
+    plan = conn.execute(
+        "EXPLAIN (FORMAT JSON) SELECT chunk_id FROM chunks"
+        " WHERE text ||| %s AND decision_date IS NOT NULL AND decision_date < %s"
+        " ORDER BY pdb.score(chunk_id) DESC, chunk_id LIMIT 10",
+        ["zyzzyva", dt.date(2005, 1, 1)],
+    ).fetchone()[0]
+    scan = json.dumps(plan[0]["Plan"])
+
+    assert "ParadeDB" in scan
+    # The range clause is inside the scan's Tantivy query, not a filter above it.
+    assert "range" in scan and 'field\\":\\"decision_date' in scan
 
 
 def test_bm25_returns_only_earlier_judgments(conn, home):
@@ -75,9 +115,7 @@ def test_search_judgments_bm25_only_runs_without_a_model(conn, home, postgres_ur
 
     from indian_sc_judgments_mcp.search.service import search_judgments
 
-    result = asyncio.run(
-        search_judgments("zyzzyva", dt.date(2005, 1, 1), mode="bm25", dsn=postgres_url)
-    )
+    result = asyncio.run(search_judgments("zyzzyva", dt.date(2005, 1, 1), mode="bm25", dsn=postgres_url))
 
     assert [j.path for j in result.judgments] == [CITING]
     assert {"bm25", "channels", "fusion"} <= set(result.timings)
@@ -107,6 +145,7 @@ def test_the_idf_setting_keeps_the_rarest_term_at_the_seam(conn, home):
         ids, ["commonword commonword", "commonword commonword", "commonword rareword"], strict=False
     ):
         conn.execute("UPDATE chunks SET text = %s WHERE chunk_id = %s", [text, chunk_id])
+    indexed.rebuild(conn)
 
     hits = search(conn, "commonword rareword", dt.date(2015, 1, 1), max_terms=1)
 

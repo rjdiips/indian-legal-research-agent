@@ -120,6 +120,35 @@ def test_newest_judgments_are_embedded_first(conn, home):
     assert model.texts[-1].endswith("earlier paragraph.")
 
 
+def test_small_pages_walk_the_same_order_and_embed_every_chunk_once(conn, home):
+    expected = pending_texts(conn, limit=100, model_name="fake")
+
+    report, model = _run(conn, home, batch_size=1, page_size=1)
+
+    assert model.texts == expected
+    assert report.embedded == len(expected) == len(set(expected))
+
+
+def test_a_stop_and_restart_never_embeds_a_chunk_twice(conn, home):
+    calls = 0
+
+    def guard():
+        nonlocal calls
+        calls += 1
+        if calls > 1:
+            raise LowDisk("stopping")
+
+    stopped = FakeModel()
+    with pytest.raises(LowDisk):
+        _run(conn, home, model=stopped, batch_size=1, page_size=2, guard=guard)
+    assert stopped.texts  # the first batch was committed
+
+    report, rest = _run(conn, home, batch_size=1, page_size=2)
+
+    assert not set(stopped.texts) & set(rest.texts)
+    assert report.embedded + len(stopped.texts) == len(_vectors(conn))
+
+
 def test_the_hnsw_index_is_built_at_the_end(conn, home):
     _run(conn, home)
 
@@ -151,15 +180,12 @@ def test_a_chunker_version_bump_reembeds_once(conn, home, monkeypatch):
     from indian_sc_judgments_mcp.search import embedding, index
 
     _run(conn, home)
-    monkeypatch.setattr(index, "CHUNKER_VERSION", "2")
-    monkeypatch.setattr(embedding, "CHUNKER_VERSION", "2")
+    monkeypatch.setattr(index, "CHUNKER_VERSION", "3")
+    monkeypatch.setattr(embedding, "CHUNKER_VERSION", "3")
 
     build_chunks(conn, data_home=home)
-    assert {version for (version,) in conn.execute("SELECT chunker_version FROM chunks")} == {"2"}
-    assert all(
-        embedding is None
-        for (embedding,) in conn.execute("SELECT embedding FROM chunks")
-    )
+    assert {version for (version,) in conn.execute("SELECT chunker_version FROM chunks")} == {"3"}
+    assert all(embedding is None for (embedding,) in conn.execute("SELECT embedding FROM chunks"))
 
     first, _ = _run(conn, home)
     second, model = _run(conn, home)

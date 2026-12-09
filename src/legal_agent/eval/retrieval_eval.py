@@ -98,6 +98,9 @@ class RetrievalReport:
     gold_decades: dict[str, str]
     hnsw_recall: float
     statute_share: float
+    # Judgments the safety-net check removed because a chunk was not embedded. The channels already
+    # restrict themselves, so this is 0 or near 0 (verification 1, fix 4).
+    checked_removed: int = 0
     max_terms: int = 0
     latency: dict[str, dict[str, tuple[float, float]]] = field(default_factory=dict)
     latency_cases: int = 0
@@ -160,11 +163,14 @@ async def _retrieval_eval(
     sample = stable_sample(eligible, sample_size)
 
     outcomes: dict[str, dict[str, Outcome]] = {}
+    removed = [0]
     for config in ALL_CASE_CONFIGS:
-        outcomes[config] = await _run(config, eligible, dsn, embed, reranker, max_terms, searchable)
+        outcomes[config] = await _run(config, eligible, dsn, embed, reranker, max_terms, searchable, removed)
     if reranker is not None:
         for config in SAMPLE_CONFIGS[1:]:
-            outcomes[config] = await _run(config, sample, dsn, embed, reranker, max_terms, searchable)
+            outcomes[config] = await _run(
+                config, sample, dsn, embed, reranker, max_terms, searchable, removed
+            )
 
     hnsw = await _hnsw_recall(sample, dsn, embed, searchable)
     latency = (
@@ -187,6 +193,7 @@ async def _retrieval_eval(
         gold_decades=gold_decades,
         hnsw_recall=hnsw,
         statute_share=_statute_share(eligible),
+        checked_removed=removed[0],
         max_terms=max_terms,
         latency=latency[0],
         latency_cases=latency[1],
@@ -234,15 +241,17 @@ async def _run(
     reranker: Reranker | None,
     max_terms: int,
     searchable: set[str],
+    removed: list[int] | None = None,
 ) -> dict[str, Outcome]:
     found: dict[str, Outcome] = {}
     for case in cases:
-        result = await search_one(config, case.query, case.as_of_date, dsn, embed, reranker, max_terms)
-        found[case.case_id] = Outcome(
-            case.case_id,
-            tuple(j.path for j in result.judgments if j.path in searchable),
-            dict(result.timings),
+        result = await search_one(
+            config, case.query, case.as_of_date, dsn, embed, reranker, max_terms, embedded_only=True
         )
+        kept = [j for j in result.judgments if j.path in searchable]
+        if removed is not None:
+            removed[0] += len(result.judgments) - len(kept)
+        found[case.case_id] = Outcome(case.case_id, tuple(j.path for j in kept), dict(result.timings))
     return found
 
 
@@ -254,12 +263,13 @@ async def search_one(
     embed: Callable[[str], Sequence[float]],
     reranker: Reranker | None = None,
     max_terms: int = 0,
+    embedded_only: bool = False,
 ) -> SearchResult:
     """One configuration on one query, through `search_judgments`."""
     if config == "bm25":
 
         async def bm25_channel():
-            return await asyncio.to_thread(_bm25_chunks, dsn, query, as_of_date, max_terms)
+            return await asyncio.to_thread(_bm25_chunks, dsn, query, as_of_date, max_terms, embedded_only)
 
         return await search_judgments(
             query,
@@ -289,14 +299,22 @@ async def search_one(
         bm25_max_terms=max_terms or None,
         graph_expansion=config in _EXPAND_CONFIGS,
         reranker=reranker if config in _RERANK_CONFIGS else None,
+        embedded_only=embedded_only,
     )
 
 
-def _bm25_chunks(dsn: str, query: str, as_of_date: dt.date, max_terms: int):
+def _bm25_chunks(dsn: str, query: str, as_of_date: dt.date, max_terms: int, embedded_only: bool = False):
     from indian_sc_judgments_mcp.search import bm25
 
     with psycopg.connect(dsn, autocommit=True) as conn:
-        return bm25.search(conn, query, as_of_date, limit=_CHUNK_LIMIT, max_terms=max_terms or None)
+        return bm25.search(
+            conn,
+            query,
+            as_of_date,
+            limit=_CHUNK_LIMIT,
+            max_terms=max_terms or None,
+            embedded_only=embedded_only,
+        )
 
 
 def _dense_chunks(dsn: str, vector: Sequence[float], as_of_date: dt.date, exact: bool):
@@ -344,7 +362,9 @@ async def _latency(
     stages: dict[str, dict[str, list[float]]] = {c: defaultdict(list) for c in SAMPLE_CONFIGS[1:]}
     for index, case in enumerate(chosen):
         for config in SAMPLE_CONFIGS[1:]:
-            result = await search_one(config, case.query, case.as_of_date, dsn, embed, reranker)
+            result = await search_one(
+                config, case.query, case.as_of_date, dsn, embed, reranker, embedded_only=True
+            )
             if index >= warmup:
                 for stage, seconds in result.timings.items():
                     stages[config][stage].append(seconds)
@@ -417,6 +437,9 @@ def write_retrieval_report(
         "",
         f"Masked cases: {report.cases_total}. Used: {report.cases_used}. Left out because a Gold"
         f" Judgment is outside the fully embedded set: {report.cases_excluded}.",
+        "",
+        "Every channel reads only chunks with a vector. The Judgment-level check removed"
+        f" {report.checked_removed} Judgments that no channel should have returned (expected 0).",
         "",
         "## Configurations",
         "",

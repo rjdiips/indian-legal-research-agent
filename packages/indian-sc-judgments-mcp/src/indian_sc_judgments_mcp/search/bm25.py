@@ -1,19 +1,21 @@
 """BM25 search over chunks, with the strict date filter (ticket 09).
 
-The index is ParadeDB's `pg_search` BM25 index on `chunks.text` (migration 0014). The query removes
-English stop words and searches the rest as a disjunction, so every term can contribute. A setting
-can keep only the `max_terms` rarest terms (highest IDF); it is off by default. A user without a
-model gets this channel, so it needs no model (PRD G7).
+The index is ParadeDB's `pg_search` BM25 index on `chunks.text` (migrations 0014, 0017). The query
+removes English stop words and searches the rest as a disjunction, so every term can contribute. A
+setting can keep only the `max_terms` rarest terms (highest IDF); it is off by default. The terms are
+tokenised by the index's own `pdb.unicode_words`, and their frequencies come from `chunk_terms`
+(verification 1, fix 7). A user without a model gets this channel, so it needs no model (PRD G7).
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import math
-import re
+from collections.abc import Iterable
 
 import psycopg
 
+from indian_sc_judgments_mcp.search import terms as indexed
 from indian_sc_judgments_mcp.search.result import ChunkHit
 
 # A small English list. "under", "over" and legal words such as "section" stay: they can select a
@@ -29,24 +31,19 @@ STOP_WORDS = frozenset(
     who whom why will with would you your yours yourself yourselves
     """.split()  # noqa: SIM905
 )
-_WORD = re.compile(r"\b[\w'-]+\b", re.U)
 _DEFAULT_LIMIT = 50
 
 
-def query_terms(
-    query: str,
+def select_terms(
+    words: Iterable[str],
     *,
     max_terms: int | None = None,
     document_frequency: dict[str, int] | None = None,
     total_documents: int | None = None,
 ) -> list[str]:
-    """The terms of `query`, without stop words, in order and without duplicates. With `max_terms`
+    """The tokenised `words`, without stop words, in order and without duplicates. With `max_terms`
     and document frequencies, keep the terms with the highest IDF."""
-    terms = [
-        word.lower()
-        for word in _WORD.findall(query.replace("[CITATION]", " "))
-        if word.lower() not in STOP_WORDS and len(word) > 1
-    ]
+    terms = [word.lower() for word in words if word.lower() not in STOP_WORDS and len(word) > 1]
     unique = list(dict.fromkeys(terms))
     if not max_terms or not document_frequency or len(unique) <= max_terms:
         return unique
@@ -69,38 +66,33 @@ def search(
     *,
     limit: int = _DEFAULT_LIMIT,
     max_terms: int | None = None,
+    embedded_only: bool = False,
 ) -> list[ChunkHit]:
-    """The best `limit` chunks decided strictly before `as_of_date`, by BM25 score."""
-    stats = _idf_stats(conn, bool(max_terms))
-    terms = query_terms(
-        query,
+    """The best `limit` chunks decided strictly before `as_of_date`, by BM25 score. With
+    `embedded_only`, only chunks that have a vector can match (verification 1, fix 4)."""
+    words = indexed.tokenize(conn, query.replace("[CITATION]", " "))
+    frequencies: dict[str, int] | None = None
+    total: int | None = None
+    if max_terms:
+        frequencies = indexed.document_frequencies(conn, words)
+        total = indexed.total_documents(conn)
+    terms = select_terms(
+        words,
         max_terms=max_terms,
-        document_frequency=stats[0] if stats else None,
-        total_documents=stats[1] if stats else None,
+        document_frequency=frequencies,
+        total_documents=total,
     )
     if not terms:
         return []
+    vector_filter = " AND embedding IS NOT NULL" if embedded_only else ""
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date,"
         " pdb.score(chunk_id) AS score"
         " FROM chunks"
         " WHERE text ||| %s AND decision_date IS NOT NULL AND decision_date < %s"
-        " ORDER BY score DESC, chunk_id"
+        + vector_filter
+        + " ORDER BY score DESC, chunk_id"
         " LIMIT %s",
         [" ".join(terms), as_of_date, limit],
     ).fetchall()
     return [ChunkHit(*row) for row in rows]
-
-
-def _idf_stats(
-    conn: psycopg.Connection, wanted: bool
-) -> tuple[dict[str, int], int] | None:
-    """Document frequency of every indexed term, computed only when the IDF setting is on."""
-    if not wanted:
-        return None
-    rows = conn.execute(
-        "SELECT word, ndoc FROM ts_stat(%s)",
-        ["SELECT to_tsvector('simple', text) FROM chunks"],
-    ).fetchall()
-    (total,) = conn.execute("SELECT count(*) FROM chunks").fetchone()
-    return {word: ndoc for word, ndoc in rows}, total

@@ -26,8 +26,10 @@ def expand(
     top_n: int = _TOP,
     max_added: int = _MAX_ADDED,
     pool_size: int = _POOL,
+    embedded_only: bool = False,
 ) -> list[JudgmentHit]:
-    """The fused pool plus up to `max_added` linked Judgments, still at most `pool_size` Judgments."""
+    """The fused pool plus up to `max_added` linked Judgments, still at most `pool_size` Judgments.
+    With `embedded_only`, an added Judgment must have embedded chunks (verification 1, fix 4)."""
     top = [j.path for j in judgments[:top_n]]
     if not top:
         return judgments
@@ -50,18 +52,19 @@ def expand(
     ).fetchall()
     added: list[JudgmentHit] = []
     for path, links in rows:
-        chunks = _chunks(conn, path, as_of_date)
+        chunks = _chunks(conn, path, as_of_date, embedded_only)
         if chunks:
             added.append(JudgmentHit(path, float(links), tuple(chunks)))
     keep = max(0, pool_size - len(added))
     return list(judgments[:keep]) + added
 
 
-def _chunks(conn, path: str, as_of_date: dt.date) -> list:
+def _chunks(conn, path: str, as_of_date: dt.date, embedded_only: bool = False) -> list:
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date, 0.0"
         " FROM chunks WHERE path = %s AND decision_date IS NOT NULL AND decision_date < %s"
-        " ORDER BY ordinal LIMIT 3",
+        + (" AND embedding IS NOT NULL" if embedded_only else "")
+        + " ORDER BY ordinal LIMIT 3",
         [path, as_of_date],
     ).fetchall()
     from indian_sc_judgments_mcp.search.result import ChunkHit
