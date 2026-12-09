@@ -16,8 +16,8 @@ from legal_agent.eval.masking import (
     Masked,
     distinctive_words,
     judgment_start,
+    leaks_gold_word,
     mask,
-    may_leak,
     near_marker_words,
 )
 
@@ -324,12 +324,12 @@ def test_judgment_start_ignores_a_headnote_phrase_that_mentions_delivery():
 
 
 def test_a_gold_party_word_in_the_query_may_leak():
-    assert may_leak("The Burmah [CITATION] cases were followed.", ("Burmah Shell Oil Storage",))
+    assert leaks_gold_word("The Burmah [CITATION] cases were followed.", ("Burmah Shell Oil Storage",))
 
 
 def test_a_generic_party_word_is_not_a_may_leak():
-    assert not may_leak("The order of the State of Punjab was challenged.", ("State of Punjab",))
+    assert not leaks_gold_word("The order of the State of Punjab was challenged.", ("State of Punjab",))
 
 
 def test_only_a_whole_word_may_leak():
-    assert not may_leak("Burmese law applies to this matter.", ("Burma Oil Company",))
+    assert not leaks_gold_word("Burmese law applies to this matter.", ("Burma Oil Company",))

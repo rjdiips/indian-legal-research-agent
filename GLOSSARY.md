@@ -104,6 +104,10 @@ _Avoid_: Test query, probe
 A Gold party word of at least four letters, not part of a Generic party, that sits within six words of a `[CITATION]` marker in a query. It names the case even when the word is too common to be distinctive. A Masked case with one is dropped as `leak_name`.
 _Avoid_: adjacent-name leak
 
+**May-leak case**:
+A Masked case whose query still holds a Gold party word of at least four letters, not part of a Generic party, after masking. The word was too common for the drop rules. `retrieval-eval` flags these cases. It reports each metric with and without them, because the leaks help BM25 and exact-match more than dense search and so can change the order of the configurations. It does not drop them.
+_Avoid_: possible leak, flagged case
+
 **Gold set**:
 The Judgments that a Masked case counts as correct answers: every Resolved Cited Judgment of its paragraph that has text and an earlier Decision date. Other Judgments can also be relevant, so scores against a Gold set are pessimistic.
 _Avoid_: Ground truth, labels

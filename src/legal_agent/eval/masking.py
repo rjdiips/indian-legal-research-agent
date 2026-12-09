@@ -101,6 +101,17 @@ class Dropped:
     detail: str | None = None  # "word" or "near_marker" for the part of leak_name that dropped it
 
 
+def _party_words(names: Iterable[str]) -> set[str]:
+    """The words of the party names: at least 4 letters, and not part of a Generic party."""
+    return {
+        word
+        for name in names
+        if name and not is_generic(name)
+        for word in norm_party(name)
+        if len(word) >= DISTINCTIVE_MIN_LETTERS
+    }
+
+
 def distinctive_words(
     names: Iterable[str],
     document_frequency: Mapping[str, int],
@@ -109,14 +120,9 @@ def distinctive_words(
 ) -> tuple[str, ...]:
     """The party-name words that name a case on their own: at least 4 letters, in few chunks, and not
     part of a Generic party, which is shared by too many cases to name one."""
-    found: set[str] = set()
-    for name in names:
-        if not name or is_generic(name):
-            continue
-        for word in norm_party(name):
-            if len(word) >= DISTINCTIVE_MIN_LETTERS and document_frequency.get(word, 0) <= max_documents:
-                found.add(word)
-    return tuple(sorted(found))
+    return tuple(
+        sorted(word for word in _party_words(names) if document_frequency.get(word, 0) <= max_documents)
+    )
 
 
 def near_marker_words(
@@ -130,21 +136,14 @@ def near_marker_words(
     return distinctive_words(names, document_frequency, max_documents=max_documents)
 
 
-def may_leak(query: str, names: Iterable[str], *, min_letters: int = DISTINCTIVE_MIN_LETTERS) -> bool:
-    """A Gold party word that masking left in the query, whatever its document frequency (ticket 16).
+def leaks_gold_word(query: str, names: Iterable[str]) -> bool:
+    """The query still holds a Gold party word, whatever its document frequency (ticket 16).
 
     The masker drops a case when such a word names its case on its own or sits next to a marker. A
     word that is too common for both rules can still be a leak, for example a place word or a whole
     common name. The evaluation flags those cases instead of dropping more of them.
     """
-    words = {
-        word
-        for name in names
-        if name and not is_generic(name)
-        for word in norm_party(name)
-        if len(word) >= min_letters
-    }
-    return _leaks_word(query, words)
+    return _leaks_word(query, _party_words(names))
 
 
 def judgment_start(text: str) -> int | None:

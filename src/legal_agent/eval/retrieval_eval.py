@@ -31,7 +31,7 @@ from indian_sc_judgments_mcp.search.section_keys import section_keys
 from indian_sc_judgments_mcp.search.service import assemble_judgments, search_judgments
 from legal_agent.db.corpus import snapshot_manifest
 from legal_agent.disk import disk_use, disk_use_lines
-from legal_agent.eval.masking import may_leak
+from legal_agent.eval.masking import DISTINCTIVE_MIN_LETTERS, leaks_gold_word
 from legal_agent.eval.metrics import (
     bootstrap_ci,
     mrr,
@@ -215,18 +215,20 @@ def _load_cases(conn: psycopg.Connection) -> tuple[str, int, list[Case]]:
         [snapshot_id],
     ).fetchall()
     parties = _gold_parties(conn, {path for _cid, _q, _date, gold, _quality in rows for path in gold})
-    cases = [
-        Case(
-            case_id,
-            query,
-            as_of,
-            tuple(gold),
-            _decade(as_of),
-            quality,
-            may_leak(query, [name for path in gold for name in parties.get(path, ()) if name]),
+    cases: list[Case] = []
+    for case_id, query, as_of, gold, quality in rows:
+        names = [name for path in gold for name in parties.get(path, ()) if name]
+        cases.append(
+            Case(
+                case_id,
+                query,
+                as_of,
+                tuple(gold),
+                _decade(as_of),
+                quality,
+                leaks_gold_word(query, names),
+            )
         )
-        for case_id, query, as_of, gold, quality in rows
-    ]
     return snapshot_id, len(cases), cases
 
 
@@ -447,6 +449,13 @@ def write_retrieval_report(
     """`reports/retrieval-<snapshot_id[:12]>.md`. No timestamps outside the latency section."""
     configs = list(report.outcomes)
     sample = [report.cases[cid] for cid in report.sample_ids]
+    flagged_note = (
+        f"Cases whose query still holds a Gold party word ({DISTINCTIVE_MIN_LETTERS} or more letters,"
+        f" not Generic): {report.cases_may_leak} of {report.cases_used}"
+        f" ({report.cases_may_leak / report.cases_used:.1%})."
+        if report.cases_used
+        else "Cases whose query still holds a Gold party word: 0 of 0."
+    )
     lines = [
         f"# Retrieval comparison: Snapshot `{report.snapshot_id}`",
         "",
@@ -481,16 +490,15 @@ def write_retrieval_report(
         "## May-leak check",
         "",
         "The masker drops clear leaks. A query can still hold a Gold party word that was too common"
-        " for the drop rules, for example a place word or a whole common name. `mask` does not change"
-        " for this check; the flag is computed when the evaluation runs.",
+        " for the drop rules. Example words are a place word and a whole common name. `mask` does not"
+        " change for this check. The evaluation computes the flag when it runs.",
         "",
-        f"Cases whose query still holds a Gold party word (4 or more letters, not Generic):"
-        f" {report.cases_may_leak} of {report.cases_used}"
-        f" ({report.cases_may_leak / report.cases_used:.1%})."
-        if report.cases_used
-        else "Cases whose query still holds a Gold party word (4 or more letters, not Generic): 0 of 0.",
+        flagged_note,
         "",
         "### Each metric on all cases and on the cases without the flag",
+        "",
+        'For hybrid plus reranker and plus graph expansion, "all" means their stable-hash sample.',
+        "For the other configurations, it means every used case.",
         "",
         "| Configuration | recall@50 all | recall@50 without flag | nDCG@10 all |"
         " nDCG@10 without flag | MRR all | MRR without flag |",
@@ -499,7 +507,8 @@ def write_retrieval_report(
         "",
         "### Order of the configurations",
         "",
-        "A pair changes order when its metric moves to the other side of the other configuration.",
+        "Every pair is compared on the stable-hash sample, where every configuration ran. A pair"
+        " changes order when the two means change sides.",
         "",
         "| Metric | Same order on both sets? | Pairs whose order changes |",
         "|---|---|---|",
@@ -577,16 +586,31 @@ def _per_case(report: RetrievalReport, config: str) -> dict[str, dict[str, float
     return {cid: report.cases[cid].score(outcome.ranked) for cid, outcome in report.outcomes[config].items()}
 
 
-def _metric_values(report: RetrievalReport, config: str, metric: str, *, without_flag: bool) -> list[float]:
-    return [
-        scores[metric]
+def _case_scores(
+    report: RetrievalReport, config: str, *, without_flag: bool = False, sample_only: bool = False
+) -> dict[str, dict[str, float]]:
+    sample = set(report.sample_ids) if sample_only else None
+    return {
+        cid: scores
         for cid, scores in _per_case(report, config).items()
-        if not (without_flag and report.cases[cid].may_leak)
-    ]
+        if (sample is None or cid in sample) and not (without_flag and report.cases[cid].may_leak)
+    }
 
 
-def _mean_metric(report: RetrievalReport, config: str, metric: str, *, without_flag: bool) -> float | None:
-    values = _metric_values(report, config, metric, without_flag=without_flag)
+def _metric_values(report: RetrievalReport, config: str, metric: str, *, without_flag: bool) -> list[float]:
+    return [scores[metric] for scores in _case_scores(report, config, without_flag=without_flag).values()]
+
+
+def _mean_metric(
+    report: RetrievalReport,
+    config: str,
+    metric: str,
+    *,
+    without_flag: bool,
+    sample_only: bool = False,
+) -> float | None:
+    scores = _case_scores(report, config, without_flag=without_flag, sample_only=sample_only)
+    values = [value[metric] for value in scores.values()]
     return _mean(values) if values else None
 
 
@@ -608,11 +632,19 @@ def _may_leak_metric_rows(report: RetrievalReport, configs: Sequence[str]) -> li
     return rows
 
 
+def _sign(value: float) -> int:
+    return (value > 0) - (value < 0)
+
+
 def _order_rows(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
     rows: list[str] = []
     for metric in METRICS:
-        all_scores = {c: _mean_metric(report, c, metric, without_flag=False) for c in configs}
-        without_scores = {c: _mean_metric(report, c, metric, without_flag=True) for c in configs}
+        all_scores = {
+            c: _mean_metric(report, c, metric, without_flag=False, sample_only=True) for c in configs
+        }
+        without_scores = {
+            c: _mean_metric(report, c, metric, without_flag=True, sample_only=True) for c in configs
+        }
         changes: list[str] = []
         compared = 0
         for index, left in enumerate(configs):
@@ -622,7 +654,7 @@ def _order_rows(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
                 if None in (a, b, a2, b2):
                     continue
                 compared += 1
-                if (a - b) * (a2 - b2) < 0:
+                if _sign(a - b) != _sign(a2 - b2):
                     changes.append(f"{LABELS[left]} and {LABELS[right]}")
         same = "not compared" if compared == 0 else ("no" if changes else "yes")
         rows.append(f"| {metric} | {same} | {', '.join(changes) if changes else '–'} |")
@@ -691,11 +723,7 @@ def _decade_tables(
             "|" + "---|" * (len(decades) + 2),
         ]
         for config in configs:
-            per_case = {
-                cid: scores
-                for cid, scores in _per_case(report, config).items()
-                if not (without_flag and report.cases[cid].may_leak)
-            }
+            per_case = _case_scores(report, config, without_flag=without_flag)
             cells = [LABELS[config]]
             for decade in decades:
                 values = [
