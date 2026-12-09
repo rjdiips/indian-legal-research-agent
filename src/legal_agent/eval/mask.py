@@ -1,11 +1,12 @@
 """`legal-agent mask`: build the Masked cases of a Snapshot in Postgres (spec stories 5-11, 19-21).
 
 One case per numbered Pinpoint paragraph that cites an earlier Judgment with text. A Judgment with no
-numbered paragraphs gives one case per body chunk window that cites one (verification 1, fix 2), so
-the decades before the 1990s have cases. The Gold set is every distinct Resolved Cited Judgment of the
-paragraph or window that has text and a Decision date strictly before the Citing Judgment's. Masking
-itself is `eval.masking.mask`. `chunk` must run first: it supplies the windows and the term
-frequencies that pick the distinctive party words (fix 3).
+numbered paragraphs gives one case per body chunk window that starts after the judgment-start line
+and cites one (verification 1, fix 2; verification 1b excludes the headnote, "referred to" lists and
+counsel), so the decades before the 1990s have cases. The Gold set is every distinct Resolved Cited
+Judgment of the paragraph or window that has text and a Decision date strictly before the Citing
+Judgment's. Masking itself is `eval.masking.mask`. `chunk` must run first: it supplies the windows and
+the term frequencies that pick the distinctive party words (fix 3).
 """
 
 from __future__ import annotations
@@ -43,9 +44,9 @@ class MaskReport:
     gold_dropped: int = 0
     # Cases lost to masking: leak_name, leak_citation, too_short.
     dropped: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_DROPS, 0))
-    # Of `leak_name`, the cases the distinctive-word part dropped (fix 3).
+    # Of `leak_name`, the cases each part dropped (verification 1b gives the parts names).
+    dropped_by_whole_name: int = 0
     dropped_by_word: int = 0
-    # Of `leak_name`, the cases the near-marker part dropped (verification 1b).
     dropped_by_near_marker: int = 0
     # Cases kept, by source.
     cases_by_source: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_SOURCES, 0))
@@ -95,7 +96,7 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
     report = MaskReport(snapshot_id)
     frequencies = _frequencies(conn)
     rows: list[tuple] = []
-    seen_unnumbered: set[str] = set()
+    counted_unnumbered: set[str] = set()
 
     for citing_path, as_of, quality, links in _links_by_judgment(conn):
         text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
@@ -126,8 +127,8 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
     for citing_path, opinion, as_of, quality in _unnumbered(conn):
         text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
         start_offset = judgment_start(text)
-        if citing_path not in seen_unnumbered:
-            seen_unnumbered.add(citing_path)
+        if citing_path not in counted_unnumbered:
+            counted_unnumbered.add(citing_path)
             if start_offset is None:
                 report.unnumbered_without_start += 1
             else:
@@ -220,10 +221,13 @@ def _masked_row(
     )
     if isinstance(result, Dropped):
         report.dropped[result.reason] += 1
-        if result.detail == "word":
-            report.dropped_by_word += 1
-        elif result.detail == "near_marker":
-            report.dropped_by_near_marker += 1
+        if result.reason == "leak_name":
+            if result.detail == "word":
+                report.dropped_by_word += 1
+            elif result.detail == "near_marker":
+                report.dropped_by_near_marker += 1
+            else:
+                report.dropped_by_whole_name += 1
         report.gold_dropped += len(gold)
         return None
     report.gold_judgments += len(gold)

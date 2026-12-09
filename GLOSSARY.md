@@ -92,9 +92,17 @@ _Avoid_: editorial Treatment
 A searchable piece of a Judgment: one numbered Pinpoint paragraph, one part of a long paragraph or headnote split at sentence boundaries (at most 400 words), or one part of the whole text of a Judgment with no numbered paragraphs. A chunk with paragraph NULL and section `body` is a body window.
 _Avoid_: Block, fragment
 
+**Judgment start line**:
+In a Judgment with no numbered paragraphs, the line where the judgment proper starts: a delivery line ("The Judgment of the Court was delivered by ..."), a line that is only `JUDGMENT`, or a judge's name opening the judgment. Only body Chunk windows that start at or after it give Masked cases. The text before it is the editor's headnote, "referred to" lists and counsel. A Judgment with no such line keeps all its windows.
+_Avoid_: body start, judgment body
+
 **Masked case**:
-One retrieval test case made from a numbered Pinpoint paragraph, or from a body Chunk window of a Judgment with no numbered paragraphs. Every Citation in the paragraph or window is replaced by `[CITATION]`, and the rest is the query. The search may return only Judgments decided strictly before the Citing Judgment.
+One retrieval test case made from a numbered Pinpoint paragraph, or from a body Chunk window that starts at or after its Judgment start line in a Judgment with no numbered paragraphs. Every Citation that overlaps the paragraph or window is replaced by `[CITATION]`, and the rest is the query. The search may return only Judgments decided strictly before the Citing Judgment. Its Gold set holds only Judgments cited by a Citation that starts in the paragraph or window.
 _Avoid_: Test query, probe
+
+**Near-marker leak**:
+A Gold party word of at least four letters, not part of a Generic party, that sits within six words of a `[CITATION]` marker in a query. It names the case even when the word is too common to be distinctive. A Masked case with one is dropped as `leak_name`.
+_Avoid_: adjacent-name leak
 
 **Gold set**:
 The Judgments that a Masked case counts as correct answers: every Resolved Cited Judgment of its paragraph that has text and an earlier Decision date. Other Judgments can also be relevant, so scores against a Gold set are pessimistic.

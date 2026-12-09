@@ -115,12 +115,7 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         *table(
             ("Part", "Cases"),
             [
-                (
-                    "Whole name",
-                    mask_report.dropped["leak_name"]
-                    - mask_report.dropped_by_word
-                    - mask_report.dropped_by_near_marker,
-                ),
+                ("Whole name", mask_report.dropped_by_whole_name),
                 ("Distinctive word", mask_report.dropped_by_word),
                 ("Near marker", mask_report.dropped_by_near_marker),
             ],
@@ -147,9 +142,9 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
         ),
         f"Of the unnumbered block, {mask_report.before_start_line} Resolved Citations fall before the"
         " judgment-start line and give no window case.",
-        f"Judgments with no numbered paragraphs: {mask_report.unnumbered_with_start} with a"
-        f" judgment-start line, {mask_report.unnumbered_without_start} without (all their windows are"
-        " kept).",
+        f"Judgments with no numbered paragraphs that have a Resolved Citation:"
+        f" {mask_report.unnumbered_with_start} with a judgment-start line,"
+        f" {mask_report.unnumbered_without_start} without (all their windows are kept).",
         "",
         "Cited Judgments without text (one per paragraph and Judgment, or one per Judgment with no"
         " numbered paragraphs), by decade of the Cited Judgment:",

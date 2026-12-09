@@ -68,44 +68,51 @@ dropped cases found 19 real leaks, for example "Burmah [CITATION]", "[CITATION],
 "Maharashtra State Electricity Board, [CITATION]", "[CITATION] (NCT of Delhi)" and
 "[CITATION] Chopra v. State of Punjab". The other was "M/s. [CITATION] Enterprises" in a property
 table: a Gold party word next to a marker, but not naming the case. Since the share of non-leaks is
-under a quarter, I did not lower either constant. In the final run, 3,459 cases carry `near_marker`
-as their first `leak_name` part.
+under a quarter, I did not lower either constant. Verification 1b's rough script found 3,821 cases;
+with the shipped tokenizer, `chunk_terms` frequencies and the 6-word/3,000-chunk limits the same
+measure finds 4,146. The difference is the measuring script, not a looser rule. In the final run,
+3,523 cases carry `near_marker` as their first `leak_name` part.
 
-I also read 20 kept cases chosen by stable hash among the 16,461 kept cases that still hold any Gold
-party word of 4+ letters (any frequency, anywhere). 5 of 20 (25%) were real leaks: the Gold name
-left whole, a place word above the document-frequency limit ("Delhi", "NCT of Delhi"), an OCR-glued
-token ("Choprav", "Jaipur31"), or a partial common name ("Municipal Corporation of City of
-[CITATION]"). The other 15 were topic words ("committee", "public interest", "gift", "development").
-That is not more than a quarter, so I did not tune on it; the patterns above are the ones to watch.
+I also read 20 kept cases chosen by stable hash among the 16,577 kept cases that still hold any Gold
+party word of 4+ letters (any frequency, anywhere). 6 of 20 (30%) were real leaks: the Gold name
+left whole ("Maharashtra State Electricity Board, [CITATION]", "Patel Gordhandas' case"), a place
+word above the document-frequency limit ("Delhi", "NCT of Delhi"), an OCR-glued token ("Choprav",
+"Jaipur31"), or a partial common name ("Municipal Corporation of City of [CITATION]"). The other 14
+were topic words ("committee", "public interest", "gift", "development"). **This is more than a
+quarter, so I did not tune.** Per the ticket, the patterns are reported for the owner to decide on:
+they are names that are not next to a marker, place words above `MAX_NEAR_MARKER_DOCUMENTS`, and
+OCR-glued tokens.
 
 **Fix 2, judgment start.** `judgment_start` in `eval/masking.py` finds the line for delivery lines
 ("Judgment of the Court was delivered by", "judgment of <panel> was delivered by", "delivered the
 following Judgment", "following Order of the Court was delivered"), a line that is only
-`JUDGMENT`, or a `<NAME>, J.-` line opening the judgment. Patterns were written after reading 24
-cleaned texts across the decades 1950-2010, with OCR variants such as "delive'eed", "pelivered" and
-"J udgme,nt oi". It found a start line in 17,355 of the 19,051 unnumbered Judgments (91.1%); 1,696
-have none and keep all their windows. Among the 10,432 unnumbered Judgments with a resolved
-Citation, the report counts 9,516 with a start line and 916 without.
+`JUDGMENT`, or a `<NAME>, J.-` line opening the judgment. A delivery phrase counts only when it
+starts the line or a sentence in it, and only when it is not inside quotes. Patterns were written
+after reading 24 cleaned texts across the decades 1950-2010, with OCR variants such as "delive'eed",
+"pelivered" and "J udgme,nt oi". It found a start line in 16,533 of the 19,051 unnumbered Judgments
+(86.8%); 2,518 have none and keep all their windows. Among the unnumbered Judgments with a Resolved
+Citation, the report counts 9,070 with a start line and 1,362 without.
 
 Candidate window cases (a body window with an earlier Resolved Citation that has text) fall from
-41,842 to 29,951. By decade of the Citing Judgment, before: 1950s 1,433; 1960s 5,003; 1970s 5,526;
-1980s 5,835; 1990s 10,273; 2000s 13,465; 2010s 159; 2020s 148. After: 1950s 1,131; 1960s 3,706;
-1970s 4,040; 1980s 4,257; 1990s 7,058; 2000s 9,546; 2010s 85; 2020s 128. 34,245 Resolved Citations
+41,842 to 30,499. By decade of the Citing Judgment, before: 1950s 1,433; 1960s 5,003; 1970s 5,526;
+1980s 5,835; 1990s 10,273; 2000s 13,465; 2010s 159; 2020s 148. After: 1950s 1,140; 1960s 3,774;
+1970s 4,155; 1980s 4,350; 1990s 7,179; 2000s 9,686; 2010s 86; 2020s 129. 32,755 Resolved Citations
 before the start line are counted in the report and give no window case. A stable-hash read of 10
-kept window cases found no headnote, "referred to" list or counsel text: all were body argument.
-`chunk` did not run again; the windows and `chunk_terms` are unchanged.
+kept window cases found 1 that still holds headnote text (`S_2002_5_522_529`, whose text has no
+delivery line); the other 9 were body argument. `chunk` did not run again; the windows and
+`chunk_terms` are unchanged.
 
 **Fix 3, spans cut by a window edge.** For a window case, `mask` now masks every Citation span that
 overlaps the window, clipped to it, while the Gold set still holds only Citations that start in the
 window. The integration test puts a span across words 398-401 of a long sentence: window 1 ends with
 `[CITATION]`, window 2 opens with `[CITATION]`, and only window 1 has the Judgment in its Gold set.
 
-**Real-corpus rerun.** `mask` took 3m17s. 95,139 cases and 142,030 Gold Judgments (107,257 and
-166,208 after ticket 20). By source: `paragraph` 70,589 and `window` 24,550 (34,342 after ticket
-20). Window cases by decade: 1950s 971; 1960s 3,117; 1970s 3,415; 1980s 3,357; 1990s 5,724; 2000s
-7,794; 2010s 67; 2020s 105. All cases by decade: 1950s 985; 1960s 3,147; 1970s 3,528; 1980s 3,781;
-1990s 6,960; 2000s 17,151; 2010s 31,070; 2020s 28,517. Dropped: `leak_name` 18,460 (whole name
-12,075, distinctive word 2,926, near marker 3,459); `leak_citation` 5; `too_short` 1,271;
-`cited_not_earlier` 323; `no_date` 0. The report is `reports/masked-0aafe374b5f2.md`.
+**Real-corpus rerun.** `mask` took 3m01s. 95,510 cases and 142,667 Gold Judgments (107,257 and
+166,208 after ticket 20). By source: `paragraph` 70,589 and `window` 24,921 (34,342 after ticket
+20). Window cases by decade: 1950s 977; 1960s 3,169; 1970s 3,490; 1980s 3,418; 1990s 5,806; 2000s
+7,887; 2010s 68; 2020s 106. All cases by decade: 1950s 991; 1960s 3,199; 1970s 3,603; 1980s 3,842;
+1990s 7,042; 2000s 17,244; 2010s 31,071; 2020s 28,518. Dropped: `leak_name` 18,637 (whole name
+12,188, distinctive word 2,926, near marker 3,523); `leak_citation` 5; `too_short` 1,271;
+`cited_not_earlier` 327; `no_date` 0. The report is `reports/masked-0aafe374b5f2.md`.
 
-`make test` passes (411 tests). `pytest -m integration` passes (134 tests).
+`make test` passes (414 tests). `pytest -m integration` passes (134 tests).

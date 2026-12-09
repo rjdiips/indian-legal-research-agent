@@ -200,9 +200,13 @@ def test_a_gold_party_word_further_than_six_words_from_a_marker_is_kept():
     assert isinstance(mask(text, [], Gold(names=("Burmah Shell",), near_marker=("burmah",))), Masked)
 
 
-def test_a_gold_party_word_far_from_any_marker_is_not_a_leak():
-    text = f"{FILLER} illicit traffic in narcotics drugs is discussed here."
-    assert isinstance(mask(text, [], Gold(near_marker=("narcotics",))), Masked)
+def test_a_gold_party_word_far_from_a_marker_is_not_a_leak():
+    # "narcotics" is common enough to be a near-marker word (713 chunks), but the marker is 7 words away.
+    near = near_marker_words(("Narcotics Control",), {"narcotics": 713, "control": 5000})
+    filler = "filler " * (NEAR_MARKER_WORDS + 1)
+    text = f"{FILLER} illicit traffic in narcotics drugs {filler}[CITATION]."
+    assert near == ("narcotics",)
+    assert isinstance(mask(text, [], Gold(near_marker=near)), Masked)
 
 
 def test_near_marker_words_include_a_word_above_the_distinctive_limit():
@@ -228,7 +232,7 @@ def test_a_common_party_word_next_to_a_marker_is_not_a_leak_above_the_limit():
 
 
 @given(st.integers(min_value=0, max_value=10), st.booleans())
-def test_no_kept_query_holds_a_gold_party_word_near_a_marker(gap, mask_word):
+def test_the_prd_section_11_property_covers_a_gold_party_word_near_a_marker(gap, mask_word):
     word = "burmah"
     text = f"{FILLER} {word} " + "filler " * gap + f"[CITATION] {FILLER}"
     spans = spans_of(text, word) if mask_word else []
@@ -265,6 +269,36 @@ def test_judgment_start_ignores_a_start_line_quoted_in_the_headnote():
     quoted = 'The editor wrote "The Judgment of the Court was delivered by X, J." in the headnote.\n'
     real = "The Judgment of the Court was delivered by Y, J.\n"
     text = f"{quoted}{real}The body follows here.\n"
+
+    offset = judgment_start(text)
+
+    assert offset is not None
+    assert text[offset:].startswith(real)
+
+
+def test_judgment_start_ignores_a_start_line_quoted_with_smart_quotes():
+    quoted = "The editor wrote “The Judgment of the Court was delivered by X, J.” in the headnote.\n"
+    real = "The Judgment of the Court was delivered by Y, J.\n"
+    text = f"{quoted}{real}The body follows here.\n"
+
+    offset = judgment_start(text)
+
+    assert offset is not None
+    assert text[offset:].startswith(real)
+
+
+def test_a_closed_smart_quote_before_a_real_start_line_does_not_hide_it():
+    text = "He said “no”. The Judgment of the Court was delivered by Z, J.\nThe body follows here.\n"
+
+    offset = judgment_start(text)
+
+    assert offset == 0
+
+
+def test_judgment_start_ignores_a_delivery_phrase_inside_headnote_prose():
+    prose = "The headnote says the judgment of the Court was delivered by X, J.; the real line follows.\n"
+    real = "The Judgment of the Court was delivered by Y, J.\n"
+    text = f"{prose}{real}The body follows here.\n"
 
     offset = judgment_start(text)
 

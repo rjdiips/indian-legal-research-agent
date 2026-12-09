@@ -6,17 +6,17 @@ Masker version 3. Decades are by Decision date.
 
 |  | Count |
 |---|---|
-| Cases | 95139 |
-| Gold Judgments | 142030 |
+| Cases | 95510 |
+| Gold Judgments | 142667 |
 
 Gold set size (4 means 4 or more):
 
 | Gold set size | Cases |
 |---|---|
-| 1 | 67989 |
-| 2 | 16988 |
-| 3 | 5652 |
-| 4+ | 4510 |
+| 1 | 68234 |
+| 2 | 17044 |
+| 3 | 5684 |
+| 4+ | 4548 |
 
 ## Left out
 
@@ -24,7 +24,7 @@ Cases left out:
 
 | Reason | Cases |
 |---|---|
-| leak_name | 18460 |
+| leak_name | 18637 |
 | leak_citation | 5 |
 | too_short | 1271 |
 | no_date | 0 |
@@ -34,17 +34,17 @@ Cases left out:
 
 | Part | Cases |
 |---|---|
-| Whole name | 12075 |
-| Distinctive word | 2926 |
-| Near marker | 3459 |
+| Whole name | 12188 |
+| Distinctive word | 2956 |
+| Near marker | 3493 |
 
-Gold Judgments in the 19736 cases dropped after masking: 52563. The Gold Judgments above are only those of kept cases.
+Gold Judgments in the 19913 cases dropped after masking: 53076. The Gold Judgments above are only those of kept cases.
 
 Cited Judgments kept out of a Gold set (one per paragraph and Judgment). `cited_not_earlier` is a Resolution error: a Judgment cannot cite a later one.
 
 | Reason | Cited Judgments |
 |---|---|
-| cited_not_earlier | 323 |
+| cited_not_earlier | 327 |
 
 Resolved Citations outside the numbered paragraphs (a paragraph case never uses them):
 
@@ -54,8 +54,8 @@ Resolved Citations outside the numbered paragraphs (a paragraph case never uses 
 | In the unnumbered block of Judgments with no numbered paragraphs (window cases) | 98329 |
 | Elsewhere without a paragraph number | 12 |
 
-Of the unnumbered block, 34245 Resolved Citations fall before the judgment-start line and give no window case.
-Judgments with no numbered paragraphs: 9516 with a judgment-start line, 916 without (all their windows are kept).
+Of the unnumbered block, 32755 Resolved Citations fall before the judgment-start line and give no window case.
+Judgments with no numbered paragraphs that have a Resolved Citation: 9070 with a judgment-start line, 1362 without (all their windows are kept).
 
 Cited Judgments without text (one per paragraph and Judgment, or one per Judgment with no numbered paragraphs), by decade of the Cited Judgment:
 
@@ -68,27 +68,27 @@ Cited Judgments without text (one per paragraph and Judgment, or one per Judgmen
 | Source | Cases |
 |---|---|
 | paragraph | 70589 |
-| window | 24550 |
+| window | 24921 |
 
 ## Cases by decade of the Citing Judgment
 
 | Decade | Cases |
 |---|---|
-| 1950s | 985 |
-| 1960s | 3147 |
-| 1970s | 3528 |
-| 1980s | 3781 |
-| 1990s | 6960 |
-| 2000s | 17151 |
-| 2010s | 31070 |
-| 2020s | 28517 |
+| 1950s | 991 |
+| 1960s | 3199 |
+| 1970s | 3603 |
+| 1980s | 3842 |
+| 1990s | 7042 |
+| 2000s | 17244 |
+| 2010s | 31071 |
+| 2020s | 28518 |
 
 ## Cases by Text quality of the Citing Judgment
 
 | Text quality | Cases |
 |---|---|
-| ocr | 58609 |
-| born_digital | 36530 |
+| ocr | 58979 |
+| born_digital | 36531 |
 
 ## Gold Judgments
 
@@ -96,23 +96,23 @@ By decade of the Gold Judgment:
 
 | Decade | Gold Judgments |
 |---|---|
-| 1950s | 11016 |
-| 1960s | 16327 |
-| 1970s | 14306 |
-| 1980s | 15175 |
-| 1990s | 23612 |
-| 2000s | 32601 |
-| 2010s | 23190 |
-| 2020s | 5803 |
+| 1950s | 11122 |
+| 1960s | 16496 |
+| 1970s | 14404 |
+| 1980s | 15275 |
+| 1990s | 23721 |
+| 2000s | 32653 |
+| 2010s | 23192 |
+| 2020s | 5804 |
 
 By resolution method (the most exact one in the paragraph):
 
 | Method | Gold Judgments |
 |---|---|
-| crosswalk | 60182 |
-| name | 23999 |
-| short_name | 21832 |
-| string | 19767 |
+| crosswalk | 60376 |
+| name | 24110 |
+| short_name | 21837 |
+| string | 20094 |
 | supra | 16246 |
 | parallel | 4 |
 
@@ -120,8 +120,8 @@ By resolution method (the most exact one in the paragraph):
 
 | Words per query | Value |
 |---|---|
-| Median | 289 |
-| 95th percentile | 827 |
+| Median | 291 |
+| 95th percentile | 825 |
 
 Cases whose query keeps pinpoint text after a marker (`para 1159, per Sikri CJ`): 590.
 

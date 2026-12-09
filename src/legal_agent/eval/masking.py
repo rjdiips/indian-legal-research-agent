@@ -1,8 +1,10 @@
 """Citation masking: turn one paragraph or body window into a retrieval query (spec stories 12-18).
 
-Pure: the text, the Citation spans in it, the Gold Judgments' party names and citation strings and the
-party words that are distinctive enough to leak go in; the query or the reason to drop the case comes
-out. No database.
+Pure: the text, the Citation spans in it, the Gold Judgments' party names and citation strings, the
+party words that are distinctive enough to leak, and the party words that may not sit next to a
+marker go in; the query or the reason to drop the case comes out. `judgment_start` also finds where
+the judgment proper starts in an unnumbered Judgment, so window cases can leave out the editor's
+headnote, "referred to" lists and counsel. No database.
 """
 
 from __future__ import annotations
@@ -49,16 +51,16 @@ _START_WAS = r"wa\W{0,2}s"
 _START_OF = r"o[fi]"
 _START_DELIVERY = (
     re.compile(
-        rf"judg\w{{0,5}}ment\s+{_START_OF}\s+the\s+{_START_COURT}\s+{_START_WAS}\s+{_START_DELIVERED}",
+        rf"(?:The\s+)?judg\w{{0,5}}ment\s+{_START_OF}\s+the\s+{_START_COURT}\s+{_START_WAS}\s+{_START_DELIVERED}",
         re.I,
     ),
     re.compile(
-        rf"judg\w{{0,5}}ment\s+{_START_OF}\s+.{{1,80}}?\b{_START_WAS}\s+{_START_DELIVERED}",
+        rf"(?:The\s+)?judg\w{{0,5}}ment\s+{_START_OF}\s+.{{1,80}}?\b{_START_WAS}\s+{_START_DELIVERED}",
         re.I,
     ),
-    re.compile(rf"{_START_DELIVERED}\s+the\s+following\s+judg", re.I),
+    re.compile(rf"(?:The\s+Court\s+)?{_START_DELIVERED}\s+the\s+following\s+judg", re.I),
     re.compile(
-        rf"(?:following\s+)?(?:judg\w+|order)\s+{_START_OF}\s+the\s+{_START_COURT}"
+        rf"(?:The\s+)?(?:following\s+)?(?:judg\w+|order)\s+{_START_OF}\s+the\s+{_START_COURT}"
         rf"\s+{_START_WAS}\s+{_START_DELIVERED}",
         re.I,
     ),
@@ -67,6 +69,8 @@ _START_ALONE = re.compile(r"^\W*(?:JUDGMENT|JUDGEMENT)\W*$", re.I)
 # "<NAME>, J.-", "<NAME> J.:", "<NAME>, C.J.-" opening the judgment. Not a party name followed by
 # more party words ("Soli J. Sorabjee") and not a panel list in brackets.
 _START_JUDGE = re.compile(r"^\W*[A-Z][A-Z.'\- ]{2,50},\s*J\.\s*[-–—:.]\s*[A-Z]")
+# The delivery phrase starts the line or a sentence in it, not just any phrase inside prose.
+_STARTS_A_LINE = re.compile(r"(?:^|[.!?;:])[\s·,;:\-–—\"'”’)]*$")
 
 # Between two markers: only spaces, punctuation and "and" (a Parallel citation or a list of cases).
 _JOINER = re.compile(r"(?:[\s:=;,]|\band\b)*", re.I)
@@ -137,7 +141,11 @@ def judgment_start(text: str) -> int | None:
             return offset
         for pattern in _START_DELIVERY:
             match = pattern.search(body)
-            if match and not _quoted_before(body, match.start()):
+            if (
+                match
+                and _STARTS_A_LINE.search(body[: match.start()])
+                and not _quoted_before(body, match.start())
+            ):
                 return offset
         if _START_JUDGE.match(body):
             return offset
@@ -146,8 +154,13 @@ def judgment_start(text: str) -> int | None:
 
 
 def _quoted_before(line: str, pos: int) -> bool:
-    prefix = line[:pos]
-    return any(prefix.count(quote) % 2 == 1 for quote in ('"', "“", "”"))
+    depth = 0
+    for char in line[:pos]:
+        if char in ('"', "“"):
+            depth += 1
+        elif char == "”":
+            depth = max(0, depth - 1)
+    return depth % 2 == 1
 
 
 def mask(text: str, spans: Iterable[tuple[int, int]], gold: Gold) -> Masked | Dropped:
