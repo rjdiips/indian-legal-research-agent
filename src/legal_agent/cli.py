@@ -46,7 +46,15 @@ from legal_agent.disk import DiskGuard, LowDisk
 from legal_agent.eval.mask import mask_cases
 from legal_agent.eval.mask_report import write_masked_report
 from legal_agent.eval.parsing_eval import parsing_eval, write_parsing_report
-from legal_agent.eval.retrieval_eval import LABELS, retrieval_eval, write_retrieval_report
+from legal_agent.eval.retrieval_eval import (
+    IDF_TERM_LIMIT,
+    LABELS,
+    LATENCY_CASES,
+    SAMPLE_SIZE,
+    machine_info,
+    retrieval_eval,
+    write_retrieval_report,
+)
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
 from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
@@ -132,8 +140,12 @@ def main(argv: list[str] | None = None) -> int:
         help="run the search configurations on the Masked cases and write reports/retrieval-*.md",
     )
     evaluate.add_argument("--device", choices=["cpu", "cuda"], default=None, help="override the device rule")
-    evaluate.add_argument("--sample-size", type=int, default=2_000, help="cases for rerank and expansion")
-    evaluate.add_argument("--latency-cases", type=int, default=200, help="cases timed one at a time")
+    evaluate.add_argument(
+        "--sample-size", type=int, default=SAMPLE_SIZE, help="cases for rerank and expansion"
+    )
+    evaluate.add_argument(
+        "--latency-cases", type=int, default=LATENCY_CASES, help="cases timed one at a time"
+    )
     evaluate.add_argument("--max-terms", type=int, default=None, help="BM25 terms kept (0: every term)")
     commands.add_parser(
         "parsing-eval",
@@ -329,7 +341,7 @@ def _retrieval_eval(
             sample_size=args.sample_size,
             latency_cases=args.latency_cases,
             max_terms=max_terms,
-            machine={"device": chosen, **_machine()},
+            machine={"device": chosen, **machine_info()},
         )
 
     max_terms = args.max_terms if args.max_terms is not None else settings.bm25_max_terms
@@ -338,7 +350,7 @@ def _retrieval_eval(
         (p95 for stages in report.latency.values() if (p95 := stages.get("bm25", (0, 0))[1])),
         default=0,
     ) > 1.0:
-        max_terms = 32
+        max_terms = IDF_TERM_LIMIT
         print("BM25 p95 latency is over 1 second; rerunning with the 32 rarest terms")
         report = run(max_terms)
     path = write_retrieval_report(conn, report, REPORTS_DIR, data_home=home)
@@ -350,17 +362,11 @@ def _retrieval_eval(
     return 0
 
 
-def _machine() -> dict[str, str]:
-    from legal_agent.eval.retrieval_eval import machine_info
-
-    return machine_info()
-
-
 def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path) -> int:
-    from legal_agent.parsing.docling_reparse import SAMPLE_PATH, DoclingParser, ensure_sample
+    from legal_agent.parsing.docling_reparse import SAMPLE_PATH, DoclingParser, read_sample
 
     migrate(conn, MIGRATIONS_DIR)
-    sample = ensure_sample(conn)
+    sample = read_sample(SAMPLE_PATH)
     chosen = choose_device(None)
     model = BgeM3(chosen)
     report = parsing_eval(
@@ -370,7 +376,6 @@ def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path) -> i
         embed=lambda text: model.encode([text])[0],
         parser=DoclingParser(),
         sample_path=SAMPLE_PATH,
-        machine={"device": chosen, **_machine()},
     )
     path = write_parsing_report(conn, report, REPORTS_DIR)
     print(f"report -> {path}")

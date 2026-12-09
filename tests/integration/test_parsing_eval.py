@@ -90,7 +90,6 @@ def _run(conn, home, postgres_url, tmp_path):
         embed=FakeEmbed([float(x) for x in vector.strip("[]").split(",")]),
         parser=parser,
         sample_path=sample,
-        machine={"device": "cpu", "cpu": "test", "threads": 1, "load": "0.0"},
     )
 
 

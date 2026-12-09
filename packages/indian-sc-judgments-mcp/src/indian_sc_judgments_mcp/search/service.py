@@ -39,6 +39,7 @@ async def search_judgments(
     limit: int = 50,
     chunk_limit: int | None = None,
     k: int = 60,
+    bm25_max_terms: int | None = None,
     graph_expansion: bool = False,
     reranker: Reranker | None = None,
 ) -> SearchResult:
@@ -62,7 +63,7 @@ async def search_judgments(
 
     while True:
         active = (
-            _channels(query, as_of_date, mode, dsn, embed, chunks)  # type: ignore[arg-type]
+            _channels(query, as_of_date, mode, dsn, embed, chunks, bm25_max_terms)  # type: ignore
             if paging
             else channels
         )
@@ -124,6 +125,7 @@ def _channels(
     dsn: str,
     embed: Callable[[str], Sequence[float]] | None,
     chunk_limit: int = 200,
+    bm25_max_terms: int | None = None,
 ) -> list[Channel]:
     def channel(fn) -> Channel:
         async def run() -> list[ChunkHit]:
@@ -131,7 +133,13 @@ def _channels(
 
         return run
 
-    channels = [channel(lambda conn: bm25.search(conn, query, as_of_date, limit=chunk_limit))]
+    channels = [
+        channel(
+            lambda conn: bm25.search(
+                conn, query, as_of_date, limit=chunk_limit, max_terms=bm25_max_terms
+            )
+        )
+    ]
     if mode == "bm25":
         return channels
     if embed is None:

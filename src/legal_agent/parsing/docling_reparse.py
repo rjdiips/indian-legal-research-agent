@@ -1,10 +1,10 @@
 """The fixed parsing sample and a resumable Docling re-parse (ticket 17).
 
-The sample is 200 Citing Judgments that have Masked cases, stratified by decade and Text quality and
-chosen by the stable hash of their path. It is a committed list. Each PDF is read from its Reporter
-year's tar and parsed with Docling on CPU, one Judgment at a time. The text lands in
-`<data_home>/text/docling/<path>.txt` and its parse time next to it in `<path>.json`, never over the
-existing cleaned text. A rerun skips a Judgment already parsed by the same Docling version.
+The sample is 200 Citing Judgments that have Masked cases. It is stratified by decade and Text
+quality, and chosen by the stable hash of the path. The list is committed. Each PDF comes from its
+Reporter year's tar. Docling parses it on the CPU, one Judgment at a time. The text goes to
+`<data_home>/text/docling/<path>.txt`, with its parse time in `<path>.json` beside it. It never writes
+over the cleaned text. A rerun skips a Judgment already parsed by the same Docling version.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ import math
 import tarfile
 import time
 from collections import defaultdict
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -26,6 +26,7 @@ import psycopg
 
 from indian_sc_judgments_mcp.corpus.extract import PDF_SUFFIX, write_atomic
 from indian_sc_judgments_mcp.corpus.fetch import english_tar_keys, local_path
+from legal_agent.db.corpus import snapshot_manifest
 
 SAMPLE_SIZE = 200
 SAMPLE_PATH = Path(__file__).with_name("parsing_sample.json")
@@ -49,10 +50,18 @@ class DoclingParser:
     def __init__(self) -> None:
         from importlib.metadata import version
 
-        from docling.document_converter import DocumentConverter
+        from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
+        from docling.datamodel.base_models import InputFormat
+        from docling.datamodel.pipeline_options import PdfPipelineOptions
+        from docling.document_converter import DocumentConverter, PdfFormatOption
 
         self.name = f"docling-{version('docling')}"
-        self.converter = DocumentConverter()
+        options = PdfPipelineOptions(
+            accelerator_options=AcceleratorOptions(device=AcceleratorDevice.CPU)
+        )
+        self.converter = DocumentConverter(
+            format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
+        )
 
     def parse(self, pdf: bytes) -> ParsedDoc:
         from docling.datamodel.base_models import DocumentStream
@@ -97,7 +106,7 @@ def select_sample(
     conn: psycopg.Connection, *, size: int = SAMPLE_SIZE, snapshot_id: str | None = None
 ) -> list[str]:
     """A stratified stable-hash sample of Citing Judgments that have Masked cases."""
-    snapshot_id = snapshot_id or _latest_snapshot(conn)
+    snapshot_id = snapshot_id or snapshot_manifest(conn)["snapshot_id"]
     rows = conn.execute(
         "SELECT DISTINCT m.citing_path, j.decision_date, m.text_quality FROM masked_cases m"
         " JOIN judgments j ON j.path = m.citing_path WHERE m.snapshot_id = %s",
@@ -128,23 +137,13 @@ def read_sample(path: Path = SAMPLE_PATH) -> list[str]:
         ) from missing
 
 
-def ensure_sample(conn: psycopg.Connection, *, path: Path = SAMPLE_PATH) -> list[str]:
-    if path.exists():
-        return read_sample(path)
-    paths = select_sample(conn)
-    write_sample(paths, path)
-    return paths
-
-
 def parse_sample(
     judgments: Sequence[tuple[str, int]],
     *,
     data_home: Path,
     parser: Parser,
-    guard: Callable[[], None] | None = None,
-    progress: Callable[[str, ParsedDoc, float], None] | None = None,
 ) -> ReparseReport:
-    """Parse each (path, Reporter year) from its year's tar, newest work not repeated."""
+    """Parse each (path, Reporter year) from its year's tar. A rerun skips finished work."""
     report = ReparseReport()
     started = time.perf_counter()
     by_year: dict[int, list[str]] = defaultdict(list)
@@ -160,12 +159,10 @@ def parse_sample(
         else:
             by_year[year].append(path)
     for year in sorted(by_year):
-        if guard:
-            guard()
         tar_path = local_path(data_home, english_tar_keys(year)[1])
         try:
             with tarfile.open(tar_path, mode="r") as tar:
-                _parse_year(tar, by_year[year], data_home, parser, report, progress)
+                _parse_year(tar, by_year[year], data_home, parser, report)
         except (FileNotFoundError, tarfile.TarError) as missing:
             for path in by_year[year]:
                 report.errors[path] = f"no readable tar at {tar_path}: {missing}"
@@ -179,7 +176,6 @@ def _parse_year(
     data_home: Path,
     parser: Parser,
     report: ReparseReport,
-    progress: Callable[[str, ParsedDoc, float], None] | None,
 ) -> None:
     for path in paths:
         try:
@@ -199,8 +195,6 @@ def _parse_year(
         _save(data_home, path, parsed, parser.name, seconds)
         report.parsed += 1
         report.pages += parsed.pages
-        if progress:
-            progress(path, parsed, seconds)
 
 
 def _save(data_home: Path, path: str, parsed: ParsedDoc, version: str, seconds: float) -> None:
@@ -246,10 +240,3 @@ def _allocate(counts: dict[tuple[str, str], int], size: int) -> dict[tuple[str, 
 
 def _decade(date: dt.date | None) -> str:
     return f"{(date.year // 10) * 10}s" if date else "no date"
-
-
-def _latest_snapshot(conn: psycopg.Connection) -> str:
-    row = conn.execute("SELECT snapshot_id FROM snapshots ORDER BY fetched_at DESC LIMIT 1").fetchone()
-    if row is None:
-        raise LookupError("no Snapshot yet; run ingest")
-    return row[0]

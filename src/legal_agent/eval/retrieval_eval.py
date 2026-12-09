@@ -1,11 +1,10 @@
 """`legal-agent retrieval-eval`: run each search setup on the Masked cases and compare them (ticket 15).
 
 BM25, dense and hybrid run on every eligible case. The reranker and graph expansion run on one
-stable-hash sample of at most 2,000 cases. Eligibility is the same for every setup: the case's Gold
-Judgments all belong to the set of fully embedded Judgments. The report gives recall@50, nDCG@10 and
-MRR with bootstrap intervals, the paired gains, results by decade, the HNSW recall against exact
-dense search, one latency section, and the app's disk use. Only the latency section is
-machine-dependent.
+stable-hash sample of at most 2,000 cases. Eligibility is the same for every setup: every Gold
+Judgment belongs to the fully embedded set. The report gives each metric with a bootstrap interval,
+the paired gains, results by decade, HNSW recall against exact search, latency, and disk use.
+Only the latency section is machine-dependent.
 """
 
 from __future__ import annotations
@@ -30,6 +29,7 @@ from indian_sc_judgments_mcp.search.rerank import Reranker
 from indian_sc_judgments_mcp.search.result import SearchResult
 from indian_sc_judgments_mcp.search.section_keys import section_keys
 from indian_sc_judgments_mcp.search.service import assemble_judgments, search_judgments
+from legal_agent.db.corpus import snapshot_manifest
 from legal_agent.disk import disk_use, disk_use_lines
 from legal_agent.eval.metrics import (
     bootstrap_ci,
@@ -39,9 +39,10 @@ from legal_agent.eval.metrics import (
     recall_at_k,
 )
 
-ALL_CASES = ("bm25", "dense", "hybrid")
-SAMPLE = ("hybrid", "hybrid+rerank", "hybrid+rerank+expand")
-CONFIGS = ("bm25", "dense", "hybrid", "hybrid+rerank", "hybrid+rerank+expand")
+ALL_CASE_CONFIGS = ("bm25", "dense", "hybrid")
+SAMPLE_CONFIGS = ("hybrid", "hybrid+rerank", "hybrid+rerank+expand")
+_RERANK_CONFIGS = {"hybrid+rerank", "hybrid+rerank+expand"}
+_EXPAND_CONFIGS = {"hybrid+rerank+expand"}
 LABELS = {
     "bm25": "BM25",
     "dense": "Dense",
@@ -50,11 +51,11 @@ LABELS = {
     "hybrid+rerank+expand": "Hybrid + reranker + graph expansion",
 }
 METRICS = ("recall@50", "nDCG@10", "MRR")
-_CHUNK_LIMIT = 200
-_KS = {"recall@50": 50, "nDCG@10": 10}
-_SAMPLE_SIZE = 2_000
-_LATENCY_CASES = 200
-_WARMUP = 10
+_CHUNK_LIMIT = 1000
+SAMPLE_SIZE = 2_000
+LATENCY_CASES = 200
+IDF_TERM_LIMIT = 32
+WARMUP = 10
 
 
 @dataclass(frozen=True)
@@ -114,9 +115,9 @@ def retrieval_eval(
     dsn: str,
     embed: Callable[[str], Sequence[float]],
     reranker: Reranker | None,
-    sample_size: int = _SAMPLE_SIZE,
-    latency_cases: int = _LATENCY_CASES,
-    warmup: int = _WARMUP,
+    sample_size: int = SAMPLE_SIZE,
+    latency_cases: int = LATENCY_CASES,
+    warmup: int = WARMUP,
     model_name: str = "bge-m3",
     max_terms: int = 0,
     machine: dict[str, str] | None = None,
@@ -159,15 +160,15 @@ async def _retrieval_eval(
     sample = stable_sample(eligible, sample_size)
 
     outcomes: dict[str, dict[str, Outcome]] = {}
-    for config in ALL_CASES:
-        outcomes[config] = await _run(config, eligible, dsn, embed, reranker, max_terms)
+    for config in ALL_CASE_CONFIGS:
+        outcomes[config] = await _run(config, eligible, dsn, embed, reranker, max_terms, searchable)
     if reranker is not None:
-        for config in SAMPLE[1:]:
-            outcomes[config] = await _run(config, sample, dsn, embed, reranker, max_terms)
+        for config in SAMPLE_CONFIGS[1:]:
+            outcomes[config] = await _run(config, sample, dsn, embed, reranker, max_terms, searchable)
 
-    hnsw = await _hnsw_recall(sample, dsn, embed)
+    hnsw = await _hnsw_recall(sample, dsn, embed, searchable)
     latency = (
-        await _latency(sample, dsn, embed, reranker, latency_cases, warmup)
+        await _latency(sample, dsn, embed, reranker, latency_cases, warmup, searchable)
         if reranker is not None
         else ({}, 0)
     )
@@ -189,12 +190,12 @@ async def _retrieval_eval(
         max_terms=max_terms,
         latency=latency[0],
         latency_cases=latency[1],
-        machine=machine or machine_info(),
+        machine=machine or {"device": "unknown", **machine_info()},
     )
 
 
 def _load_cases(conn: psycopg.Connection) -> tuple[str, int, list[Case]]:
-    snapshot_id = _latest_snapshot(conn)
+    snapshot_id = snapshot_manifest(conn)["snapshot_id"]
     rows = conn.execute(
         "SELECT case_id, query, as_of_date, gold, text_quality FROM masked_cases"
         " WHERE snapshot_id = %s ORDER BY case_id",
@@ -205,13 +206,6 @@ def _load_cases(conn: psycopg.Connection) -> tuple[str, int, list[Case]]:
         for case_id, query, as_of, gold, quality in rows
     ]
     return snapshot_id, len(cases), cases
-
-
-def _latest_snapshot(conn: psycopg.Connection) -> str:
-    row = conn.execute("SELECT snapshot_id FROM snapshots ORDER BY fetched_at DESC LIMIT 1").fetchone()
-    if row is None:
-        raise LookupError("no Snapshot yet; run ingest")
-    return row[0]
 
 
 def _searchable(
@@ -239,12 +233,15 @@ async def _run(
     embed: Callable[[str], Sequence[float]],
     reranker: Reranker | None,
     max_terms: int,
+    searchable: set[str],
 ) -> dict[str, Outcome]:
     found: dict[str, Outcome] = {}
     for case in cases:
         result = await search_one(config, case.query, case.as_of_date, dsn, embed, reranker, max_terms)
         found[case.case_id] = Outcome(
-            case.case_id, tuple(j.path for j in result.judgments), dict(result.timings)
+            case.case_id,
+            tuple(j.path for j in result.judgments if j.path in searchable),
+            dict(result.timings),
         )
     return found
 
@@ -289,8 +286,9 @@ async def search_one(
         mode="hybrid",
         dsn=dsn,
         embed=embed,
-        graph_expansion="expand" in config,
-        reranker=reranker if "rerank" in config else None,
+        bm25_max_terms=max_terms or None,
+        graph_expansion=config in _EXPAND_CONFIGS,
+        reranker=reranker if config in _RERANK_CONFIGS else None,
     )
 
 
@@ -307,23 +305,29 @@ def _dense_chunks(dsn: str, vector: Sequence[float], as_of_date: dt.date, exact:
 
 
 async def _hnsw_recall(
-    cases: Sequence[Case], dsn: str, embed: Callable[[str], Sequence[float]]
+    cases: Sequence[Case], dsn: str, embed: Callable[[str], Sequence[float]], searchable: set[str]
 ) -> float:
     """The mean share of each exact top-50 that HNSW also returns, on the sample."""
     overlaps: list[float] = []
     for case in cases:
         vector = embed(case.query)
-        approximate = await asyncio.to_thread(_dense_judgments, dsn, vector, case.as_of_date, False)
-        exact = await asyncio.to_thread(_dense_judgments, dsn, vector, case.as_of_date, True)
+        approximate = await asyncio.to_thread(
+            _dense_judgments, dsn, vector, case.as_of_date, False, searchable
+        )
+        exact = await asyncio.to_thread(
+            _dense_judgments, dsn, vector, case.as_of_date, True, searchable
+        )
         if exact:
             overlaps.append(len(set(approximate) & set(exact)) / len(set(exact)))
     return statistics.fmean(overlaps) if overlaps else 0.0
 
 
-def _dense_judgments(dsn: str, vector, as_of_date: dt.date, exact: bool) -> list[str]:
+def _dense_judgments(
+    dsn: str, vector, as_of_date: dt.date, exact: bool, searchable: set[str]
+) -> list[str]:
     with psycopg.connect(dsn, autocommit=True) as conn:
         hits = dense.search(conn, vector, as_of_date, limit=_CHUNK_LIMIT, exact=exact)
-    return [j.path for j in assemble_judgments(hits, limit=50)]
+    return [j.path for j in assemble_judgments(hits) if j.path in searchable][:50]
 
 
 async def _latency(
@@ -333,14 +337,15 @@ async def _latency(
     reranker: Reranker,
     latency_cases: int,
     warmup: int,
+    searchable: set[str],
 ) -> tuple[dict[str, dict[str, tuple[float, float]]], int]:
     chosen = list(cases[:warmup])
     chosen += list(cases[warmup : warmup + latency_cases])
-    stages: dict[str, dict[str, list[float]]] = {c: defaultdict(list) for c in SAMPLE[1:]}
-    for case in chosen:
-        for config in SAMPLE[1:]:
+    stages: dict[str, dict[str, list[float]]] = {c: defaultdict(list) for c in SAMPLE_CONFIGS[1:]}
+    for index, case in enumerate(chosen):
+        for config in SAMPLE_CONFIGS[1:]:
             result = await search_one(config, case.query, case.as_of_date, dsn, embed, reranker)
-            if case in chosen[warmup:]:
+            if index >= warmup:
                 for stage, seconds in result.timings.items():
                     stages[config][stage].append(seconds)
     report = {
@@ -380,7 +385,7 @@ def machine_info() -> dict[str, str]:
         threads = str(torch.get_num_threads())
     except Exception:
         threads = str(os.cpu_count() or 1)
-    return {"device": "unknown", "cpu": cpu, "threads": threads, "load": load}
+    return {"cpu": cpu, "threads": threads, "load": load}
 
 
 def _cpu_model() -> str:
@@ -448,9 +453,9 @@ def write_retrieval_report(
         "",
         "## Results by decade of the Citing Judgment",
         "",
-        "recall@50. All decades are shown, with a headline number for 1990 on.",
+        "Every decade is shown, with a headline number for 1990 on.",
         "",
-        *_decade_table(report, configs),
+        *_decade_tables(report, configs),
         "",
         "## By decade of the Gold Judgment",
         "",
@@ -543,27 +548,34 @@ def _decades(report: RetrievalReport) -> list[str]:
     return sorted({c.citing_decade for c in report.cases.values()})
 
 
-def _decade_table(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
+def _decade_tables(report: RetrievalReport, configs: Sequence[str]) -> list[str]:
     decades = _decades(report)
-    header = "| Configuration | " + " | ".join([*decades, "1990 on"]) + " |"
-    lines = [header, "|" + "---|" * (len(decades) + 2)]
-    for config in configs:
-        per_case = _per_case(report, config)
-        cells = [LABELS[config]]
-        for decade in decades:
-            values = [
-                scores["recall@50"]
-                for cid, scores in per_case.items()
-                if report.cases[cid].citing_decade == decade
-            ]
-            cells.append(f"{_mean(values):.4f}")
-        values = [
-            scores["recall@50"]
-            for cid, scores in per_case.items()
-            if report.cases[cid].as_of_date.year >= 1990
+    lines: list[str] = []
+    for metric in METRICS:
+        lines += [
+            f"### {metric}",
+            "",
+            "| Configuration | " + " | ".join([*decades, "1990 on"]) + " |",
+            "|" + "---|" * (len(decades) + 2),
         ]
-        cells.append(f"{_mean(values):.4f}")
-        lines.append("| " + " | ".join(cells) + " |")
+        for config in configs:
+            per_case = _per_case(report, config)
+            cells = [LABELS[config]]
+            for decade in decades:
+                values = [
+                    scores[metric]
+                    for cid, scores in per_case.items()
+                    if report.cases[cid].citing_decade == decade
+                ]
+                cells.append(f"{_mean(values):.4f}" if values else "–")
+            values = [
+                scores[metric]
+                for cid, scores in per_case.items()
+                if report.cases[cid].as_of_date.year >= 1990
+            ]
+            cells.append(f"{_mean(values):.4f}" if values else "–")
+            lines.append("| " + " | ".join(cells) + " |")
+        lines.append("")
     return lines
 
 

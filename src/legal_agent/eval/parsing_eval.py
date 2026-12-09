@@ -30,6 +30,7 @@ from indian_sc_judgments_mcp.citations.extract import (
 )
 from indian_sc_judgments_mcp.corpus.clean import clean_text
 from indian_sc_judgments_mcp.corpus.parse import Paragraph, opinions, paragraphs
+from legal_agent.db.corpus import snapshot_manifest
 from legal_agent.eval.mask import case_id
 from legal_agent.eval.masking import Dropped, Gold, mask
 from legal_agent.eval.metrics import bootstrap_ci, recall_at_k
@@ -43,9 +44,8 @@ from legal_agent.parsing.docling_reparse import (
     read_sample,
 )
 
-PARSES = ("existing", "docling")
 LABELS = {"existing": "Existing text", "docling": "Docling"}
-CONFIGS = {"bm25": "BM25", "hybrid": "Hybrid"}
+CONFIGS = ("bm25", "hybrid")
 _SCR = re.compile(r"^\[(\d{4})\]\s*(SUPP\.\s*)?(\d+)?\s*S\.C\.R\.\s*(\d+)")
 
 
@@ -104,7 +104,6 @@ class ParsingReport:
     docling: ParseResult
     reparse: ReparseReport
     parse_meta: dict[str, dict] = field(default_factory=dict)
-    machine: dict[str, str] = field(default_factory=dict)
 
 
 def parsing_eval(
@@ -115,7 +114,6 @@ def parsing_eval(
     embed: Callable[[str], Sequence[float]],
     parser: Parser,
     sample_path: Path,
-    machine: dict[str, str] | None = None,
 ) -> ParsingReport:
     """Re-parse the fixed sample, then measure both parses on the same index."""
     return asyncio.run(
@@ -126,7 +124,6 @@ def parsing_eval(
             embed=embed,
             parser=parser,
             sample_path=sample_path,
-            machine=machine or {},
         )
     )
 
@@ -139,9 +136,8 @@ async def _parsing_eval(
     embed: Callable[[str], Sequence[float]],
     parser: Parser,
     sample_path: Path,
-    machine: dict[str, str],
 ) -> ParsingReport:
-    snapshot_id = _latest_snapshot(conn)
+    snapshot_id = snapshot_manifest(conn)["snapshot_id"]
     sample = read_sample(sample_path)
     corpus = _Corpus(conn)
     years = [(path, corpus.years[path]) for path in sample if path in corpus.years]
@@ -151,7 +147,7 @@ async def _parsing_eval(
     parse_meta = {
         path: meta for path in sample if (meta := read_parse(data_home, path)) is not None
     }
-    return ParsingReport(snapshot_id, tuple(sample), existing, docling, reparse, parse_meta, machine)
+    return ParsingReport(snapshot_id, tuple(sample), existing, docling, reparse, parse_meta)
 
 
 async def _existing(
@@ -173,7 +169,7 @@ async def _existing(
     }
     for path in sample:
         meta = corpus.meta.get(path)
-        if meta is None:
+        if meta is None or meta.decision_date is None:
             continue
         total, resolved = counts.get(path, (0, 0))
         result.judgments.append(
@@ -417,13 +413,6 @@ def _decade(date: dt.date | None) -> str:
     return f"{(date.year // 10) * 10}s" if date else "no date"
 
 
-def _latest_snapshot(conn: psycopg.Connection) -> str:
-    row = conn.execute("SELECT snapshot_id FROM snapshots ORDER BY fetched_at DESC LIMIT 1").fetchone()
-    if row is None:
-        raise LookupError("no Snapshot yet; run ingest")
-    return row[0]
-
-
 def _recall(cases: Sequence[Case], outcomes: dict[str, Outcome], config: str) -> list[float]:
     return [
         recall_at_k(outcomes[case.case_id].ranked, set(case.gold), 50)
@@ -478,14 +467,14 @@ def write_parsing_report(
         "## By decade of the Citing Judgment",
         "",
         "| Parse | Decade | Judgments | Citation count | Resolution rate | Masked cases"
-        " | recall@50 BM25 | recall@50 hybrid |",
+        " | recall@50 BM25 (95% interval) | recall@50 hybrid (95% interval) |",
         "|---|---|---|---|---|---|---|---|",
         *_groups(existing, docling, key="decade"),
         "",
         "## By Text quality of the Citing Judgment",
         "",
         "| Parse | Text quality | Judgments | Citation count | Resolution rate | Masked cases"
-        " | recall@50 BM25 | recall@50 hybrid |",
+        " | recall@50 BM25 (95% interval) | recall@50 hybrid (95% interval) |",
         "|---|---|---|---|---|---|---|---|",
         *_groups(existing, docling, key="quality"),
         "",
@@ -532,7 +521,8 @@ def write_parsing_report(
 
 
 def _percentile(values: Sequence[float], q: float) -> float:
-    return values[min(len(values) - 1, int(q * len(values)))] if values else 0.0
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(q * len(ordered)))] if ordered else 0.0
 
 
 def _groups(existing: ParseResult, docling: ParseResult, *, key: str) -> list[str]:
@@ -556,7 +546,11 @@ def _groups(existing: ParseResult, docling: ParseResult, *, key: str) -> list[st
             ]
             for config in CONFIGS:
                 values = _recall(cases, parse.outcomes[config], config)
-                cells.append(f"{_mean(values):.4f}" if values else "–")
+                if not values:
+                    cells.append("–")
+                else:
+                    low, high = bootstrap_ci(values)
+                    cells.append(f"{_mean(values):.4f} ({low:.4f}–{high:.4f})")
             rows.append("| " + " | ".join(cells) + " |")
     return rows
 
