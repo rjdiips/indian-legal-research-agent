@@ -48,11 +48,11 @@ Resolved Citations outside the numbered paragraphs (a paragraph case never uses 
 | In the unnumbered block of Judgments with no numbered paragraphs (window cases) | 98329 |
 | Elsewhere without a paragraph number | 12 |
 
-Cited Judgments without text (one per paragraph or window and Judgment), by decade of the Cited Judgment:
+Cited Judgments without text (one per paragraph and Judgment, or one per Judgment with no numbered paragraphs), by decade of the Cited Judgment:
 
 | Decade | Cited Judgments without text |
 |---|---|
-| 1990s | 27 |
+| 1990s | 18 |
 
 ## Cases by source
 
