@@ -3,6 +3,7 @@ with text (Gold candidates), a case without text, a same-day case and a case wit
 
 import datetime as dt
 import hashlib
+from pathlib import Path
 
 import pytest
 from test_cite import CITING, _corpus
@@ -29,7 +30,7 @@ TEXT = (
 )
 UNNUM = "2099_1_2_20"
 UNNUM_TEXT = (
-    "C v. D\nThe Judgment of the Court was delivered by Y, J.\n"
+    "C v. D\n"
     + " ".join([FILL] * 4)
     + " See [2013] 6 SCR 453 for the rule. "
     + " ".join([FILL] * 20)
@@ -193,6 +194,9 @@ def test_the_report_gives_the_counts_and_a_sample(conn, home, tmp_path):
     assert "| 1 | 2 |" in text and "| 2 | 1 |" in text  # Gold set sizes
     assert "| leak_name | 1 |" in text and "| too_short | 1 |" in text and "| leak_citation | 0 |" in text
     assert "| cited_not_earlier | 1 |" in text and "| no_date | 1 |" in text
+    assert "| Whole name | 1 |" in text and "| Distinctive word | 0 |" in text
+    assert "| Near marker | 0 |" in text
+    assert "0 with a judgment-start line, 1 without" in text
     assert "Gold Judgments in the 2 cases dropped after masking: 2." in text
     assert "| paragraph | 1 |" in text and "| window | 2 |" in text  # cases by source
     assert "| 2000s | 1 |" in text and "| 2020s | 2 |" in text  # cases by decade
@@ -210,3 +214,64 @@ def test_two_runs_on_one_snapshot_give_the_same_file(conn, home, tmp_path):
     first = _report(conn, home, tmp_path).read_text()
 
     assert _report(conn, home, tmp_path).read_text() == first
+
+
+def _window_home(conn, tmp_path, path: str, text: str) -> Path:
+    home = _corpus(
+        conn,
+        tmp_path,
+        {path: text, X: PLAIN, Y: PLAIN},
+        CITED,
+        own={path: dict(decision_date=dt.date(2020, 1, 1)), X: OWN[X], Y: OWN[Y]},
+    )
+    cite(conn, data_home=home)
+    build_chunks(conn, data_home=home)
+    return home
+
+
+def _windows(conn, path: str):
+    return conn.execute(
+        "SELECT query, gold, window_start, window_end FROM masked_cases"
+        " WHERE citing_path = %s AND source = 'window' ORDER BY window_start",
+        [path],
+    ).fetchall()
+
+
+def test_a_citation_span_cut_by_a_window_edge_is_masked_in_both_windows(conn, tmp_path):
+    path = "2099_1_3_20"
+    start = "The Judgment of the Court was delivered by Y, J.\n"
+    x, y = "[2013] 6 SCR 453", "[2022] 9 SCR 100"
+    # `_windows` cuts a sentence longer than 400 words every 400 words. Put the first citation
+    # across words 398-401, so its span ends in window 1 and starts in window 2.
+    before = 400 - len(start.split()) - 2
+    text = f"{start}{'word ' * before}{x} {'word ' * 40}{y} end."
+    home = _window_home(conn, tmp_path, path, text)
+
+    mask_cases(conn, data_home=home)
+
+    first, second = _windows(conn, path)
+    assert sorted(first[1]) == [X] and sorted(second[1]) == [Y]
+    assert first[0].rstrip().endswith("[CITATION]") and "[2013]" not in first[0]
+    # The rest of the span opens window 2: it is masked there, but its Judgment is not Gold there.
+    assert second[0].startswith("[CITATION]")
+    assert "SCR" not in second[0] and "453" not in second[0] and "100" not in second[0]
+
+
+def test_window_cases_start_after_the_judgment_start_line(conn, tmp_path):
+    path = "2099_1_4_20"
+    x, y = "[2013] 6 SCR 453", "[2022] 9 SCR 100"
+    headnote = " ".join(["headnote"] * 500) + f" {x}\nThe headnote ends here.\n"
+    start = "The Judgment of the Court was delivered by Y, J.\n"
+    body = " ".join(["bodyword"] * 500) + f" {y} end."
+    home = _window_home(conn, tmp_path, path, headnote + start + body)
+
+    report = mask_cases(conn, data_home=home)
+
+    rows = _windows(conn, path)
+    assert len(rows) == 1  # the headnote window and the window holding the start line give none
+    _, gold, window_start, _ = rows[0]
+    assert sorted(gold) == [Y]
+    assert window_start > 0  # a body window, not the headnote at offset 0
+    assert report.before_start_line >= 1  # the headnote Citation is counted
+    assert report.unnumbered_with_start == 1 and report.unnumbered_without_start == 0
+    assert "6 SCR" not in rows[0][0]

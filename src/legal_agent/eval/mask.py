@@ -23,7 +23,15 @@ from indian_sc_judgments_mcp.corpus.structure import clean_text_path
 from indian_sc_judgments_mcp.search import terms
 from indian_sc_judgments_mcp.search.chunk import CHUNKER_VERSION
 from legal_agent.db.corpus import snapshot_manifest
-from legal_agent.eval.masking import MASKER_VERSION, Dropped, Gold, distinctive_words, mask
+from legal_agent.eval.masking import (
+    MASKER_VERSION,
+    Dropped,
+    Gold,
+    distinctive_words,
+    judgment_start,
+    mask,
+    near_marker_words,
+)
 
 
 @dataclass
@@ -37,10 +45,17 @@ class MaskReport:
     dropped: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_DROPS, 0))
     # Of `leak_name`, the cases the distinctive-word part dropped (fix 3).
     dropped_by_word: int = 0
+    # Of `leak_name`, the cases the near-marker part dropped (verification 1b).
+    dropped_by_near_marker: int = 0
     # Cases kept, by source.
     cases_by_source: dict[str, int] = field(default_factory=lambda: dict.fromkeys(_SOURCES, 0))
     # Cases left out because the Citing Judgment or a Gold Judgment has no Decision date.
     no_date_cases: int = 0
+    # Judgments with no numbered paragraphs, by whether `judgment_start` found the judgment proper.
+    unnumbered_with_start: int = 0
+    unnumbered_without_start: int = 0
+    # Resolved Citations in an unnumbered Judgment that fall before its judgment-start line.
+    before_start_line: int = 0
     # Cited Judgments (one per paragraph or window and Judgment) kept out of a Gold set.
     excluded: dict[str, int] = field(default_factory=lambda: {"cited_not_earlier": 0})
 
@@ -80,6 +95,7 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
     report = MaskReport(snapshot_id)
     frequencies = _frequencies(conn)
     rows: list[tuple] = []
+    seen_unnumbered: set[str] = set()
 
     for citing_path, as_of, quality, links in _links_by_judgment(conn):
         text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
@@ -109,13 +125,31 @@ def mask_cases(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | 
 
     for citing_path, opinion, as_of, quality in _unnumbered(conn):
         text = clean_text_path(data_home, citing_path).read_text(encoding="utf-8")
+        start_offset = judgment_start(text)
+        if citing_path not in seen_unnumbered:
+            seen_unnumbered.add(citing_path)
+            if start_offset is None:
+                report.unnumbered_without_start += 1
+            else:
+                report.unnumbered_with_start += 1
         citations = _citations(conn, citing_path, opinion)
+        if start_offset is not None:
+            report.before_start_line += sum(
+                1 for c in citations if c.cited_path is not None and c.start < start_offset
+            )
         for start, end in _body_windows(conn, citing_path, opinion):
+            if start_offset is not None and start < start_offset:
+                continue
             in_window = [c for c in citations if start <= c.start < end]
             gold = _gold([c.gold_row() for c in _resolved(in_window)], as_of, report)
             if not gold:
                 continue
-            spans = [(max(c.start, start) - start, min(c.end, end) - start) for c in in_window]
+            # A span cut by either window edge is masked in this window too (verification 1b).
+            spans = [
+                (max(c.start, start) - start, min(c.end, end) - start)
+                for c in citations
+                if c.start < end and c.end > start
+            ]
             row = _masked_row(
                 report,
                 path=citing_path,
@@ -181,12 +215,15 @@ def _masked_row(
             names=names,
             citations=tuple(c for g in gold.values() for c in g["citations"]),
             distinctive=distinctive_words(names, frequencies),
+            near_marker=near_marker_words(names, frequencies),
         ),
     )
     if isinstance(result, Dropped):
         report.dropped[result.reason] += 1
         if result.detail == "word":
             report.dropped_by_word += 1
+        elif result.detail == "near_marker":
+            report.dropped_by_near_marker += 1
         report.gold_dropped += len(gold)
         return None
     report.gold_judgments += len(gold)

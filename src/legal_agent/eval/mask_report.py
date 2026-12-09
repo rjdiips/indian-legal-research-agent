@@ -110,8 +110,21 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
             [*mask_report.dropped.items(), ("no_date", mask_report.no_date_cases)],
         ),
         "`no_date` means the Citing Judgment or a Gold Judgment has no Decision date.",
-        f"Of `leak_name`, the distinctive-word part dropped {mask_report.dropped_by_word} cases.",
+        "`leak_name` by part:",
         "",
+        *table(
+            ("Part", "Cases"),
+            [
+                (
+                    "Whole name",
+                    mask_report.dropped["leak_name"]
+                    - mask_report.dropped_by_word
+                    - mask_report.dropped_by_near_marker,
+                ),
+                ("Distinctive word", mask_report.dropped_by_word),
+                ("Near marker", mask_report.dropped_by_near_marker),
+            ],
+        ),
         f"Gold Judgments in the {sum(mask_report.dropped.values())} cases dropped after masking:"
         f" {mask_report.gold_dropped}. The Gold Judgments above are only those of kept cases.",
         "",
@@ -132,6 +145,12 @@ def write_masked_report(conn: psycopg.Connection, mask_report: MaskReport, repor
                 ("Elsewhere without a paragraph number", unnumbered_total - before_first - no_numbered),
             ],
         ),
+        f"Of the unnumbered block, {mask_report.before_start_line} Resolved Citations fall before the"
+        " judgment-start line and give no window case.",
+        f"Judgments with no numbered paragraphs: {mask_report.unnumbered_with_start} with a"
+        f" judgment-start line, {mask_report.unnumbered_without_start} without (all their windows are"
+        " kept).",
+        "",
         "Cited Judgments without text (one per paragraph and Judgment, or one per Judgment with no"
         " numbered paragraphs), by decade of the Cited Judgment:",
         "",

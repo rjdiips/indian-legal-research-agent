@@ -1,22 +1,22 @@
 # Masked retrieval cases: Snapshot `0aafe374b5f2ea9fdaabe9639d735a61feee647b4b978ed90df6e17e078f0686`
 
-Masker version 2. Decades are by Decision date.
+Masker version 3. Decades are by Decision date.
 
 ## Cases
 
 |  | Count |
 |---|---|
-| Cases | 107257 |
-| Gold Judgments | 166208 |
+| Cases | 95139 |
+| Gold Judgments | 142030 |
 
 Gold set size (4 means 4 or more):
 
 | Gold set size | Cases |
 |---|---|
-| 1 | 74556 |
-| 2 | 19710 |
-| 3 | 6955 |
-| 4+ | 6036 |
+| 1 | 67989 |
+| 2 | 16988 |
+| 3 | 5652 |
+| 4+ | 4510 |
 
 ## Left out
 
@@ -24,21 +24,27 @@ Cases left out:
 
 | Reason | Cases |
 |---|---|
-| leak_name | 18217 |
-| leak_citation | 6 |
-| too_short | 1286 |
+| leak_name | 18460 |
+| leak_citation | 5 |
+| too_short | 1271 |
 | no_date | 0 |
 
 `no_date` means the Citing Judgment or a Gold Judgment has no Decision date.
-Of `leak_name`, the distinctive-word part dropped 3535 cases.
+`leak_name` by part:
 
-Gold Judgments in the 19509 cases dropped after masking: 53752. The Gold Judgments above are only those of kept cases.
+| Part | Cases |
+|---|---|
+| Whole name | 12075 |
+| Distinctive word | 2926 |
+| Near marker | 3459 |
+
+Gold Judgments in the 19736 cases dropped after masking: 52563. The Gold Judgments above are only those of kept cases.
 
 Cited Judgments kept out of a Gold set (one per paragraph and Judgment). `cited_not_earlier` is a Resolution error: a Judgment cannot cite a later one.
 
 | Reason | Cited Judgments |
 |---|---|
-| cited_not_earlier | 401 |
+| cited_not_earlier | 323 |
 
 Resolved Citations outside the numbered paragraphs (a paragraph case never uses them):
 
@@ -47,6 +53,9 @@ Resolved Citations outside the numbered paragraphs (a paragraph case never uses 
 | Before the first numbered paragraph (headnote, `Case Law Reference` lists) | 250442 |
 | In the unnumbered block of Judgments with no numbered paragraphs (window cases) | 98329 |
 | Elsewhere without a paragraph number | 12 |
+
+Of the unnumbered block, 34245 Resolved Citations fall before the judgment-start line and give no window case.
+Judgments with no numbered paragraphs: 9516 with a judgment-start line, 916 without (all their windows are kept).
 
 Cited Judgments without text (one per paragraph and Judgment, or one per Judgment with no numbered paragraphs), by decade of the Cited Judgment:
 
@@ -58,28 +67,28 @@ Cited Judgments without text (one per paragraph and Judgment, or one per Judgmen
 
 | Source | Cases |
 |---|---|
-| paragraph | 72915 |
-| window | 34342 |
+| paragraph | 70589 |
+| window | 24550 |
 
 ## Cases by decade of the Citing Judgment
 
 | Decade | Cases |
 |---|---|
-| 1950s | 1262 |
-| 1960s | 4278 |
-| 1970s | 4760 |
-| 1980s | 5099 |
-| 1990s | 9686 |
-| 2000s | 20734 |
-| 2010s | 32244 |
-| 2020s | 29194 |
+| 1950s | 985 |
+| 1960s | 3147 |
+| 1970s | 3528 |
+| 1980s | 3781 |
+| 1990s | 6960 |
+| 2000s | 17151 |
+| 2010s | 31070 |
+| 2020s | 28517 |
 
 ## Cases by Text quality of the Citing Judgment
 
 | Text quality | Cases |
 |---|---|
-| ocr | 69792 |
-| born_digital | 37465 |
+| ocr | 58609 |
+| born_digital | 36530 |
 
 ## Gold Judgments
 
@@ -87,42 +96,36 @@ By decade of the Gold Judgment:
 
 | Decade | Gold Judgments |
 |---|---|
-| 1950s | 14112 |
-| 1960s | 21221 |
-| 1970s | 17719 |
-| 1980s | 18778 |
-| 1990s | 28228 |
-| 2000s | 35942 |
-| 2010s | 24217 |
-| 2020s | 5991 |
+| 1950s | 11016 |
+| 1960s | 16327 |
+| 1970s | 14306 |
+| 1980s | 15175 |
+| 1990s | 23612 |
+| 2000s | 32601 |
+| 2010s | 23190 |
+| 2020s | 5803 |
 
 By resolution method (the most exact one in the paragraph):
 
 | Method | Gold Judgments |
 |---|---|
-| crosswalk | 70562 |
-| string | 28284 |
-| name | 27800 |
-| short_name | 23054 |
-| supra | 16504 |
+| crosswalk | 60182 |
+| name | 23999 |
+| short_name | 21832 |
+| string | 19767 |
+| supra | 16246 |
 | parallel | 4 |
 
 ## Queries
 
 | Words per query | Value |
 |---|---|
-| Median | 316 |
-| 95th percentile | 808 |
+| Median | 289 |
+| 95th percentile | 827 |
 
-Cases whose query keeps pinpoint text after a marker (`para 1159, per Sikri CJ`): 628.
+Cases whose query keeps pinpoint text after a marker (`para 1159, per Sikri CJ`): 590.
 
 ## Sample cases (5, chosen by hash)
-
-### `b078c89f36c1f8c21370e3e9419d5b85` (S_1996_8_947_956, window from 2410)
-
-> Government of India & Ors. v. Cricket Association of Bengal & Ors., )[CITATION], relied on. Corpus Juries Secundum (Vol. 16), p.1132, referred to. 2.1. The only question is whether the level of taxation is not within reasonable limits and whether its incidence is such as to disable the appellants from exercising their free speech right. Though the appellants have alleged that the tax imposed is too heavy and is intended to drive them out of their business with a view to help the cinema theatres, no material has been placed to substantiate the said averement. [954 G,H] 2.2. There is also no substance in the grievance that taxes are only levied upon them and not upon Doordarshan. There cannot be any comparison between Doordarshan and the appellants. Doordarshan is a governmental organisation which is supposed to act in furtherance of public interest. It is not a business carried on by the Government. The revenues collected by it by permitting advertisements are only intended to defray pa…
-
-Gold: INDIAN EXPRESS NEWSPAPERS (BOMBAY) PRIVATE LTD. & ORS. ETC. ETC.  versus UNION OF INDIA & ORS. ETC. ETC .
 
 ### `5c2c7dfa593c811ab6a12d2bd66c9b7b` (2022_7_259_266, paragraph 10)
 
@@ -142,9 +145,14 @@ Gold: H. H. MAHARAJADHIRAJA MADHAV RAO JIWAJI RAO SCINDIA BAHADUR & ORS.  versus
 
 Gold: SUB-COMMITTEE ON JUDICIAL ACCOUNTABILITY versus UNION OF INDIA AND ORS.
 
-### `f024757b3db5244ebb373893a1dfaec0` (2002_1_309_337, window from 9336)
+### `9af96072d343df8aa81397c2f667a880` (2023_7_26_84, paragraph 13)
 
-> The observations in [CITATION]'s case, that there should be several methods to regulate and/or restrict the right of closure e.g. by providing for extra compensation over and above the retrenchment compensation could be the only method of laying down a reasonable restriction, are a suggestion as to one method of imposing a reasonable restriction. Tliere could be exceptional circumstances or overriding reasons where, in the interest of general public, there would have to be a restriction on closure for some time. The observation relied on, cannot be read out of context. It cannot be said that if reasons are genuine and adequate the appropriate Government must always grant permission to close, even though interest of general public and/or other factors require that the business be continued for some time. (334-E; 335-A)
-> I. I 0. It cannot be said that the phrase "in the interest of the general public" is of a very wide amplitude or that it is vague or uncertain. It is the phrase of a defi…
+> 13. The third principle, in his submission, was that the doctrine of inherent powers, as noticed by this Court in [CITATION] and suggested by the Report of the Task Force on Judicial Impact Assessment (chaired by Justice (Retd) M Jagannadha Rao) would require the Judiciary to compel payment of reasonable sums of money to carry out its constitutionally mandated responsibilities. To this end, he also relied on Article 50 of the Constitution which mandates that “The State shall take steps to separate the judiciary from the executive in the public services of the State.”
 
-Gold: MANEKA GANDHI versus UNION OF INDIA; EXCEL WEAR ETC. versus UNION OF INDIA AND .ORS.; PREMIUM GRANITES AND ANR. versus STATE OF TAMIL NADU AND ORS.; PRAKASH AMICHAND SHAH versus STAIE OF GUJARAT & ORS.
+Gold: BRIJ MOHAN LAL versus UNION OF INDIA & ORS.
+
+### `3fcf96cb25df2d54a7c24c47023a0395` (2024_1_549_603, paragraph 31)
+
+> 31.	 In the case of State through Central Bureau of Investigation, [CITATION] -vs- [CITATION] [[CITATION]] certain persons who were not public servants were being tried with a public servant in relation to offences outside the purview of the 1988 Act. The public servant however was implicated in offences under the aforesaid statute. It has been held and observed in this judgment:- “46. We may now examine Criminal Appeal No. 161 of 2011, where the FIR was registered on 2-7-1996 and the charge-sheet was filed before the Special Judge on 14-9- 2001 for the offences under Sections 120-B, 420 IPC read with Sections 13(2) and 13(1) of the PC Act. Accused 9 and 10 died even before the charge-sheet was sent to the Special Judge. The charge against the sole public servant under the PC Act could also not be framed since he died on 18-2-2005. The Special Judge also could not frame any charge against non-public servants. As already indicated, under sub-section (3) of Section 4, the Special Judge c…
+
+Gold: CHIRANJILAL SHRILAL GOENKA(DECEASED) THROUGH LR versus JAGJIT SINGH AND ORS.; STATE OF PUNJAB versus DAVINDER PAL SINGH BHULLAR & ORS. ETC; STATE THROUGH CBI NEW DELHI versus JITENDER KUMAR SINGH; STATE OF TAMIL NADU versus PARAMASIVA PANDIAN

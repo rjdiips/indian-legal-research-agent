@@ -9,11 +9,15 @@ from hypothesis import strategies as st
 from legal_agent.eval.mask import MaskReport, _gold
 from legal_agent.eval.masking import (
     MAX_DISTINCTIVE_DOCUMENTS,
+    MAX_NEAR_MARKER_DOCUMENTS,
+    NEAR_MARKER_WORDS,
     Dropped,
     Gold,
     Masked,
     distinctive_words,
+    judgment_start,
     mask,
+    near_marker_words,
 )
 
 FILLER = (
@@ -173,3 +177,109 @@ def test_an_undated_gold_judgment_leaves_out_the_whole_case():
 
     assert gold == {}
     assert report.no_date_cases == 1
+
+
+# Fix 1: a Gold party word next to a marker names the case even when it is too common to be
+# `distinctive` on its own (verification 1b).
+
+
+def test_a_gold_party_word_next_to_a_marker_is_a_leak():
+    text = f"{FILLER} Burmah [CITATION] cases were considered."
+    got = mask(text, [], Gold(names=("Burmah Shell",), near_marker=("burmah",)))
+    assert got == Dropped("leak_name", "near_marker")
+
+
+def test_a_gold_party_word_within_six_words_of_a_marker_is_a_leak():
+    text = f"{FILLER} Burmah " + "filler " * NEAR_MARKER_WORDS + "[CITATION] cases were considered."
+    got = mask(text, [], Gold(names=("Burmah Shell",), near_marker=("burmah",)))
+    assert got == Dropped("leak_name", "near_marker")
+
+
+def test_a_gold_party_word_further_than_six_words_from_a_marker_is_kept():
+    text = f"{FILLER} Burmah " + "filler " * (NEAR_MARKER_WORDS + 1) + "[CITATION] cases were considered."
+    assert isinstance(mask(text, [], Gold(names=("Burmah Shell",), near_marker=("burmah",))), Masked)
+
+
+def test_a_gold_party_word_far_from_any_marker_is_not_a_leak():
+    text = f"{FILLER} illicit traffic in narcotics drugs is discussed here."
+    assert isinstance(mask(text, [], Gold(near_marker=("narcotics",))), Masked)
+
+
+def test_near_marker_words_include_a_word_above_the_distinctive_limit():
+    assert near_marker_words(("Burmah Shell",), {"burmah": 315, "shell": 5000}) == ("burmah",)
+
+
+def test_near_marker_words_stop_above_their_own_limit():
+    over = MAX_NEAR_MARKER_DOCUMENTS + 1
+    assert near_marker_words(("Burmah Shell",), {"burmah": over, "shell": over}) == ()
+
+
+def test_near_marker_words_skip_a_generic_party_and_short_words():
+    assert near_marker_words(("State of Punjab",), {"state": 5, "punjab": 5}) == ()
+    assert near_marker_words(("Ram Das",), {"ram": 5, "das": 5}) == ()
+
+
+def test_a_common_party_word_next_to_a_marker_is_not_a_leak_above_the_limit():
+    over = MAX_NEAR_MARKER_DOCUMENTS + 1
+    text = f"{FILLER} Burmah [CITATION] cases were considered."
+    near = near_marker_words(("Burmah Shell",), {"burmah": over})
+    got = mask(text, [], Gold(names=("Burmah Shell",), near_marker=near))
+    assert isinstance(got, Masked)
+
+
+@given(st.integers(min_value=0, max_value=10), st.booleans())
+def test_no_kept_query_holds_a_gold_party_word_near_a_marker(gap, mask_word):
+    word = "burmah"
+    text = f"{FILLER} {word} " + "filler " * gap + f"[CITATION] {FILLER}"
+    spans = spans_of(text, word) if mask_word else []
+    got = mask(text, spans, Gold(names=("Burmah Shell",), near_marker=(word,)))
+    if isinstance(got, Masked):
+        assert gap > NEAR_MARKER_WORDS or word not in got.query
+
+
+# Fix 2: window cases start after the line where the judgment proper starts.
+
+START_LINE_PATTERNS = (
+    "The Judgment of the Court was delivered by RAMASWAMY, J.\n",
+    "The judgment of A. K. Sarkar and M. Hidayatullah JJ. was delivered by Sarkar J.\n",
+    "The Court delivered the following Judgment:\n",
+    "The following Order of the Court was delivered :\n",
+    "JUDGMENT\n",
+    "RAMASWAMY, J.-This appeal is directed against the order below.\n",
+)
+
+
+def test_judgment_start_finds_each_start_line_pattern():
+    for line in START_LINE_PATTERNS:
+        text = f"A headnote paragraph.\n{line}The body follows here.\n"
+        offset = judgment_start(text)
+        assert offset is not None, line
+        assert text[offset:].startswith(line)
+
+
+def test_judgment_start_returns_none_when_there_is_no_start_line():
+    assert judgment_start("A headnote.\nOnly body text, with no delivery line.\n") is None
+
+
+def test_judgment_start_ignores_a_start_line_quoted_in_the_headnote():
+    quoted = 'The editor wrote "The Judgment of the Court was delivered by X, J." in the headnote.\n'
+    real = "The Judgment of the Court was delivered by Y, J.\n"
+    text = f"{quoted}{real}The body follows here.\n"
+
+    offset = judgment_start(text)
+
+    assert offset is not None
+    assert text[offset:].startswith(real)
+
+
+def test_judgment_start_ignores_a_headnote_phrase_that_mentions_delivery():
+    text = (
+        "Where a case was heard by two Judges and the judgment was signed by both but it was "
+        "delivered in court by one after the death of the other, there was no valid judgment.\n"
+        "The Judgment of the Court was delivered by Y, J.\nThe body follows here.\n"
+    )
+
+    offset = judgment_start(text)
+
+    assert offset is not None
+    assert text[offset:].startswith("The Judgment of the Court was delivered by Y")
