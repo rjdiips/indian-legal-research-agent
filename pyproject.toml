@@ -25,7 +25,7 @@ dependencies = [
 legal-agent = "legal_agent.cli:main"
 
 [project.optional-dependencies]
-# Dense search and reranking (bge-m3, bge-reranker-v2-m3). Pulls in torch.
+# Dense search, reranking and Docling parsing (bge-m3, bge-reranker-v2-m3, Docling). Pulls in torch.
 # Docling is pinned to the version whose Granite Docling V2 presets ticket 18 uses.
 # The Granite Docling V2 transformers engine needs transformers 5.23 or newer.
 models = [

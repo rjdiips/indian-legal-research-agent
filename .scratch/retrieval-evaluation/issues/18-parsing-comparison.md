@@ -81,14 +81,18 @@ Projection to the 31,432 scans on this machine, from the measured s/page and the
 
 Results, 200 Judgments:
 
-| Parse | Text quality | Citations | Resolution | Cases | BM25 recall@50 |
+| Parse | Unknown-token share | Citations | Resolution | Cases | BM25 recall@50 |
 |---|---|---|---|---|---|
 | Existing | 0.0307 | 9,524 | 53.9% | 774 | 0.7314 (0.7013–0.7608) |
 | Text layer | 0.0342 | 9,742 | 43.8% | 642 | 0.7101 (0.6786–0.7422) |
 | Fresh OCR | 0.0221 | 10,034 | 45.9% | 694 | 0.7498 (0.7185–0.7768) |
 
+The text-layer parse has `do_ocr=False`, whereas Docling's default OCRs image areas with no text. This is deliberate: the parse isolates layout, and every scanned PDF in the corpus carries the publisher's text layer. The report records the setting.
+
 The Docling-side Resolution is in memory and leaves out the crosswalk, so it is comparable across parses, not against the existing text; the report says this. The existing text uses the stored Masked cases, whose dropped cases are not recounted.
 
-Recommendation in the report: fresh OCR is **+0.0184** recall@50 overall, just under the ticket's 2-point rule for a full re-OCR. The decades where it gains are the 1950s, 1960s, 1970s, 2010s and 2020s, so the recommendation is to re-OCR only those decades, not every scan. Text quality improves (0.0307 to 0.0221) and Citations rise (9,524 to 10,034). Per the ticket, this stops for the owner's decision; no pipeline step was added.
+Recommendation in the report: fresh OCR is **+0.0184** recall@50 overall, the unknown-token share improves from 0.0307 to 0.0221, and Citations rise from 9,524 to 10,034, at a projected 19.4 days for every scan. The report gives those numbers and names the decades where the point estimate is higher (1950s, 1960s, 1970s, 2010s, 2020s), noting that the 1950s and 1960s cells have few cases. It does not invent a threshold: the owner decides whether to re-OCR a slice or keep the existing text. No pipeline step was added.
+
+Shared disk (AGENTS.md, 2026-12-10): before each restarted job I checked `/proc/pressure/io`; the first text-layer/OCR jobs had already started before the rule. I waited when `avg10` was over 20, asked the owner before the final report run, ran the long parses overnight, kept logs at INFO/WARN, and removed the temporary probe files. No container was started by this ticket.
 
 Tests: `426 passed` (unit and package), `140 passed` (`pytest -m integration`). Code: `eval/parsing_eval.py`, `parsing/docling_reparse.py`, `cli.py`; text-quality word list from `/usr/share/dict/american-english` plus the 20,000 most frequent `born_digital` chunk tokens, built by `scripts/build_parsing_wordlist.py`. Report committed: `reports/parsing-0aafe374b5f2.md`.

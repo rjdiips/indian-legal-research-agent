@@ -1,9 +1,9 @@
-"""The text-quality measure for the parsing comparison (ticket 18, stories 53-54).
+"""The unknown-token share for the parsing comparison (ticket 18, stories 53-54).
 
 The share of word tokens of three or more letters that are not in the fixed word list. It needs no
 model: a clean sentence scores near 0, and the publisher's OCR noise ("t!ie", "Enginee1ing", "Si11g")
 scores high. The list is `wordlist.txt`, beside this module, and `scripts/build_parsing_wordlist.py`
-made it.
+made it. The name does not reuse the glossary's *Text quality*, which is `ocr` or `born_digital`.
 """
 
 from __future__ import annotations
@@ -38,12 +38,12 @@ def _known(token: str, lexicon: frozenset[str]) -> bool:
     return len(parts) > 1 and all(len(part) >= MIN_LETTERS and part in lexicon for part in parts)
 
 
-def text_quality(text: str, lexicon: frozenset[str] | set[str]) -> float:
+def unknown_token_share(text: str, lexicon: frozenset[str] | set[str]) -> float:
     """The share of word tokens of 3+ letters that the word list does not hold."""
     tokens = _tokens(text)
     if not tokens:
         return 0.0
-    words = frozenset(lexicon)
+    words = lexicon if isinstance(lexicon, frozenset) else frozenset(lexicon)
     return sum(not _known(token, words) for token in tokens) / len(tokens)
 
 

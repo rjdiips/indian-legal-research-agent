@@ -6,7 +6,7 @@ The limit: only the query side changes. Every parse searches the same main index
 
 Resolution on a Docling parse is in memory: it uses the string, parallel, name and link methods but leaves out the crosswalk, which needs saved Citations. Compare it across parses, not against the existing text.
 
-Text quality is the share of word tokens of 3+ letters that are not in the fixed English and legal word list. Lower is better. BM25 is the only configuration: the older Gold Judgments have no vectors until the full `embed` run, which waits for this result.
+The *unknown-token share* is the share of word tokens of 3+ letters that are not in the fixed English and legal word list. Lower is better. Text quality (the `ocr` or `born_digital` classification) is a separate column. BM25 is the only configuration: the older Gold Judgments have no vectors until the full `embed` run, which waits for this result.
 
 ## Docling and its settings
 
@@ -17,11 +17,13 @@ Docling version: 2.157.0. Tesseract: 4.1.1 at `/usr/bin/tesseract`.
 | Docling, text layer | `none (PDF text layer only)` | none | cpu | 16 |
 | Docling, fresh OCR (Tesseract) | `tesseract-cli` | full_page | cpu | 16 |
 
+Settings: `Docling, text layer` do_ocr=False, do_table_structure=False, force_full_page_ocr=False, lang=[]; `Docling, fresh OCR (Tesseract)` do_ocr=True, do_table_structure=False, force_full_page_ocr=True, lang=['eng'].
+
 Skipped: `docling-vlm-2b` (skipped: GPU memory).
 
 ## Overall
 
-| Parse | Text quality | Citation count | Resolution rate | Masked cases | recall@50 BM25 (95% interval) |
+| Parse | Unknown-token share | Citation count | Resolution rate | Masked cases | recall@50 BM25 (95% interval) |
 |---|---|---|---|---|---|
 | Existing text | 0.0307 | 9524 | 53.9% | 774 | 0.7314 (0.7013–0.7608) |
 | Docling, text layer | 0.0342 | 9742 | 43.8% | 642 | 0.7101 (0.6786–0.7422) |
@@ -31,7 +33,7 @@ Cases dropped after masking: Docling, text layer {'leak_name': 79, 'leak_citatio
 
 ## By decade of the Citing Judgment
 
-| Parse | Decade | Judgments | Text quality | Citation count | Resolution rate | Masked cases | recall@50 BM25 (95% interval) |
+| Parse | Decade | Judgments | Unknown-token share | Citation count | Resolution rate | Masked cases | recall@50 BM25 (95% interval) |
 |---|---|---|---|---|---|---|---|
 | Existing text | 1950s | 3 | 0.0461 | 68 | 23.5% | 7 | 0.4286 (0.1429–0.8571) |
 | Existing text | 1960s | 12 | 0.0544 | 235 | 26.8% | 21 | 0.8095 (0.6429–0.9524) |
@@ -60,7 +62,7 @@ Cases dropped after masking: Docling, text layer {'leak_name': 79, 'leak_citatio
 
 ## By Text quality of the Citing Judgment
 
-| Parse | Text quality | Judgments | Text quality measure | Citation count | Resolution rate | Masked cases | recall@50 BM25 (95% interval) |
+| Parse | Text quality | Judgments | Unknown-token share | Citation count | Resolution rate | Masked cases | recall@50 BM25 (95% interval) |
 |---|---|---|---|---|---|---|---|
 | Existing text | born_digital | 50 | 0.0197 | 2797 | 60.9% | 222 | 0.6939 (0.6388–0.7480) |
 | Existing text | ocr | 150 | 0.0343 | 6727 | 51.0% | 552 | 0.7464 (0.7131–0.7795) |
@@ -71,10 +73,10 @@ Cases dropped after masking: Docling, text layer {'leak_name': 79, 'leak_citatio
 
 ## Parse time
 
-| Parse | Judgments | Pages | Median s/page | p95 s/page | Device |
-|---|---|---|---|---|---|
-| Docling, text layer | 200 | 3807 | 0.81 | 2.93 | cpu |
-| Docling, fresh OCR (Tesseract) | 200 | 3807 | 2.80 | 5.10 | cpu |
+| Parse | Judgments | Pages | Median s/Judgment | p95 s/Judgment | Median s/page | p95 s/page | Device |
+|---|---|---|---|---|---|---|---|
+| Docling, text layer | 200 | 3807 | 12.43 | 63.08 | 0.81 | 2.93 | cpu |
+| Docling, fresh OCR (Tesseract) | 200 | 3807 | 41.78 | 238.81 | 2.80 | 5.10 | cpu |
 
 Projection to the 31,432 scans on this machine, from the measured s/page and the sample's mean pages per Judgment:
 
@@ -88,8 +90,24 @@ Projection to the 31,432 scans on this machine, from the measured s/page and the
 
 The subset is 40 `ocr` Judgments from the sample, stratified by decade and chosen by stable hash. It is the committed fixed list. 40 is too few for a reliable recall@50, so recall is a note, not the decision.
 
-The vision-model parse did not run on this machine.
+| Parse | Judgments | Unknown-token share | Citation count | Resolution rate | Masked cases | recall@50 (note) |
+|---|---|---|---|---|---|---|
+| Existing text | 40 | 0.0376 | 1939 | 55.7% | 118 | 0.8132 |
+| Docling, text layer | 40 | 0.0417 | 2002 | 51.8% | 106 | 0.7525 |
+| Docling, fresh OCR (Tesseract) | 40 | 0.0248 | 2067 | 54.5% | 112 | 0.7766 |
+
+### Paired per-Judgment differences
+
+Each value is the mean per-Judgment difference (other minus baseline), with a paired bootstrap 95% interval. A negative unknown-token share difference is better.
+
+| Comparison | Judgments | Unknown-token share | Citation count | Resolution rate |
+|---|---|---|---|---|
+| Existing text to Docling, text layer | 40 | +0.0041 (+0.0027–+0.0057) | +1.5750 (-0.4750–+5.1250) | -0.1240 (-0.1655–-0.0868) |
+| Existing text to Docling, fresh OCR (Tesseract) | 40 | -0.0128 (-0.0180–-0.0087) | +3.2000 (+0.2250–+7.7769) | -0.0765 (-0.1369–-0.0129) |
+| Docling, text layer to Docling, fresh OCR (Tesseract) | 40 | -0.0169 (-0.0231–-0.0119) | +1.6250 (+0.2994–+3.2756) | +0.0475 (+0.0029–+0.0958) |
+
+The vision-model parse did not run on this machine: the GPU never had enough free memory (the vLLM server holds about 23 GB), and on the CPU one page did not finish in 16 minutes at the 2,048-token cap, so the 40-Judgment subset would take days.
 
 ## Recommendation
 
-Fresh OCR against the existing text on the sample: BM25 recall@50 0.7498 against 0.7314 (+0.0184); text-quality error +0.0085 (positive means fewer unknown tokens); Citation count 10034 against 9524; Resolution rate 45.9% against 53.9%. The text-layer parse alone gives recall@50 0.7101, so layout is not the main change. Re-OCR only a slice (1950s, 1960s, 1970s, 2010s, 2020s): fresh OCR is better, but by less than 2 recall@50 points overall.
+Fresh OCR against the existing text on the sample: BM25 recall@50 0.7498 against 0.7314 (+0.0184); unknown-token share +0.0085 (positive means fewer unknown tokens); Citation count 10034 against 9524; Resolution rate 45.9% against 53.9%; projected time for every scan 19.4 days. The text-layer parse (layout alone) gives recall@50 0.7101, so layout is not the main change. A full re-OCR of every scan is a large cost for this gain. The decades where the point estimate is higher are 1950s (9 cases), 1960s (19 cases), 1970s (30 cases), 2010s (267 cases), 2020s (157 cases); the 1950s and 1960s cells have few cases, so read them with their intervals. The owner decides: re-OCR only those decades, or keep the existing text.

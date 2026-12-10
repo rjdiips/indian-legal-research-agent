@@ -46,7 +46,7 @@ VLM_SAMPLE_PATH = Path(__file__).with_name("parsing_vlm_sample.json")
 # free; an out-of-memory error still falls back to the CPU. The 2B model needs much more headroom.
 VLM_500M_BYTES = int(1.2 * 1024**3)
 VLM_2B_BYTES = 6 * 1024**3
-VLM_SCALE = 1.0  # page images at 72 DPI: fewer vision tokens, so the CPU run is not endless
+VLM_SCALE = 2.0  # Docling's default page scale; the token cap bounds the CPU run
 VLM_MAX_NEW_TOKENS = 2048
 GPU_MEMORY_REASON = "skipped: GPU memory"
 
@@ -132,6 +132,7 @@ class DoclingTextLayerParser:
             "do_table_structure": False,
         }
         self._cache_key = cache_key(self.name, self.settings)
+        _be_nice()
         options = PdfPipelineOptions(
             accelerator_options=AcceleratorOptions(device=AcceleratorDevice.CPU, num_threads=threads)
         )
@@ -189,6 +190,7 @@ class DoclingOcrParser:
             "do_table_structure": False,
         }
         self._cache_key = cache_key(self.name, self.settings)
+        _be_nice()
         options = PdfPipelineOptions(
             accelerator_options=AcceleratorOptions(device=AcceleratorDevice.CPU, num_threads=threads)
         )
@@ -254,7 +256,11 @@ class DoclingVlmParser:
             "scale": VLM_SCALE,
             "max_new_tokens": VLM_MAX_NEW_TOKENS,
         }
-        self._cache_key = cache_key(self.name, self.settings)
+        # The device is an execution detail, not a parse setting: a CPU fallback must not write a
+        # second copy of the same text under a different key.
+        self._cache_key = cache_key(
+            self.name, {key: value for key, value in self.settings.items() if key != "device"}
+        )
         if self.device == "cpu":
             _be_nice()
         self._build()

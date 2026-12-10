@@ -46,7 +46,7 @@ from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.disk import DiskGuard, LowDisk
 from legal_agent.eval.mask import mask_cases
 from legal_agent.eval.mask_report import write_masked_report
-from legal_agent.eval.parsing_eval import parse_only, parsing_eval, write_parsing_report
+from legal_agent.eval.parsing_eval import parsing_eval, write_parsing_report
 from legal_agent.eval.retrieval_eval import (
     IDF_TERM_LIMIT,
     LABELS,
@@ -169,11 +169,6 @@ def main(argv: list[str] | None = None) -> int:
         help="parses to run (default: all; %(default)s)",
     )
     parsing.add_argument("--threads", type=int, default=16, help="CPU threads for a parse (default 16)")
-    parsing.add_argument(
-        "--parse-only",
-        action="store_true",
-        help="fill the parse cache and stop, without measuring or writing a report",
-    )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     run = commands.add_parser(
         "run",
@@ -410,7 +405,7 @@ def parser_names(value: str) -> list[str]:
     return names or list(DOCLING_PARSERS)
 
 
-def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path, args) -> int:
+def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path, args: argparse.Namespace) -> int:
     from legal_agent.parsing.docling_reparse import (
         SAMPLE_PATH,
         VLM_SAMPLE_PATH,
@@ -429,19 +424,6 @@ def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path, args
             parsers.append(build_parser(name, threads=args.threads))
         except ParserUnavailable as unavailable:
             skipped[name] = str(unavailable)
-    if args.parse_only:
-        runs = parse_only(
-            conn,
-            data_home=home,
-            parsers=parsers,
-            sample_path=SAMPLE_PATH,
-            vlm_sample_path=VLM_SAMPLE_PATH,
-        )
-        for name, run in runs.items():
-            print(f"  {name:<24}parsed {run.parsed}, skipped {run.skipped}, errors {len(run.errors)}")
-        for name, reason in skipped.items():
-            print(f"  {name:<24}{reason}")
-        return 0
     report = parsing_eval(
         conn,
         data_home=home,

@@ -156,8 +156,8 @@ def test_the_fake_parsers_reproduce_the_same_masked_case(conn, home, postgres_ur
 def test_the_ocr_noise_shows_in_its_text_quality(conn, home, postgres_url, tmp_path):
     report = _run(conn, home, postgres_url, tmp_path)
 
-    existing = report.parses["existing"].judgments[0].text_quality
-    fresh = report.parses[DOCLING_OCR].judgments[0].text_quality
+    existing = report.parses["existing"].judgments[0].unknown_share
+    fresh = report.parses[DOCLING_OCR].judgments[0].unknown_share
 
     assert fresh > existing
 

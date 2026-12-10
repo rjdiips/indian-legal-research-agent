@@ -24,6 +24,10 @@ _Avoid_: Decision year
 Whether a Judgment's text came from existing OCR over a scanned page (`ocr`) or was produced digitally (`born_digital`). OCR text is readable but not guaranteed exact character for character.
 _Avoid_: Text confidence, scan quality
 
+**Unknown-token share**:
+The share of word tokens of three or more letters that are not in the fixed English and legal word list. The parsing comparison uses it as a model-free text-quality measure; lower is better. It is not the Text quality classification.
+_Avoid_: Text-quality score, error rate
+
 **Bench size**:
 The number of judges who heard a Judgment, read from its coram block. Unknown when it can't be read, never assumed to be one.
 _Avoid_: Judge count, panel size

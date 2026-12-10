@@ -60,9 +60,8 @@ from legal_agent.parsing.docling_reparse import (
     read_sample,
     read_vlm_sample,
 )
-from legal_agent.parsing.text_quality import load_lexicon, text_quality
+from legal_agent.parsing.text_quality import load_lexicon, unknown_token_share
 
-CONFIGS = ("bm25",)
 SCANS = 31_432  # Judgments whose text_quality is `ocr` on 2026-12-09
 PROBE_PAGES = 5
 
@@ -95,8 +94,8 @@ class Meta:
 class JudgmentStats:
     path: str
     decade: str
-    quality: str  # the Text quality classification (`ocr` or `born_digital`)
-    text_quality: float  # the measure: share of tokens outside the word list
+    text_quality_class: str  # the Text quality classification (`ocr` or `born_digital`)
+    unknown_share: float  # the unknown-token share: tokens outside the word list
     citations: int
     resolved: int
 
@@ -133,8 +132,8 @@ class ParseResult:
         return self.resolved / self.citations if self.citations else 0.0
 
     @property
-    def quality(self) -> float:
-        return _mean([j.text_quality for j in self.judgments])
+    def unknown_share(self) -> float:
+        return _mean([j.unknown_share for j in self.judgments])
 
     @property
     def paths(self) -> set[str]:
@@ -191,26 +190,6 @@ def parsing_eval(
     )
 
 
-def parse_only(
-    conn: psycopg.Connection,
-    *,
-    data_home: Path,
-    parsers: Sequence[Parser],
-    sample_path: Path,
-    vlm_sample_path: Path,
-) -> dict[str, ReparseReport]:
-    """Fill each parser's cache without measuring. The report run then skips the parsed work."""
-    sample = read_sample(sample_path)
-    vlm_sample = read_vlm_sample(vlm_sample_path)
-    corpus = _Corpus(conn)
-    runs: dict[str, ReparseReport] = {}
-    for parser in parsers:
-        paths = vlm_sample if parser.name in VLM_PARSES else sample
-        targets = [(path, corpus.years[path]) for path in paths if path in corpus.years]
-        runs[parser.name] = parse_sample(targets, data_home=data_home, parser=parser)
-    return runs
-
-
 async def _parsing_eval(
     conn: psycopg.Connection,
     *,
@@ -239,10 +218,10 @@ async def _parsing_eval(
     for parser in parsers:
         if parser.name in VLM_PARSES:
             continue
-        targets = [(path, corpus.years[path]) for path in sample if path in corpus.years]
-        reparse[parser.name] = parse_sample(targets, data_home=data_home, parser=parser)
+        paths = _paths_for(parser, sample, vlm_sample)
+        reparse[parser.name] = parse_sample(_targets(paths, corpus), data_home=data_home, parser=parser)
         parses[parser.name] = await _measure_docling(
-            parser, sample, data_home, corpus, frequencies, dsn, lexicon
+            parser, paths, data_home, corpus, frequencies, dsn, lexicon
         )
 
     for parser in parsers:
@@ -250,16 +229,16 @@ async def _parsing_eval(
             continue
         if parser.name == DOCLING_VLM and probe is None and vlm_sample:
             probe = _probe(parser, vlm_sample, corpus, data_home, probe_pages)
-        targets = [(path, corpus.years[path]) for path in vlm_sample if path in corpus.years]
-        reparse[parser.name] = parse_sample(targets, data_home=data_home, parser=parser)
+        paths = _paths_for(parser, sample, vlm_sample)
+        reparse[parser.name] = parse_sample(_targets(paths, corpus), data_home=data_home, parser=parser)
         parses[parser.name] = await _measure_docling(
-            parser, vlm_sample, data_home, corpus, frequencies, dsn, lexicon
+            parser, paths, data_home, corpus, frequencies, dsn, lexicon
         )
 
     parse_meta = {
         (parser.name, path): meta
         for parser in parsers
-        for path in (vlm_sample if parser.name in VLM_PARSES else sample)
+        for path in _paths_for(parser, sample, vlm_sample)
         if (meta := read_parse(data_home, parser.cache_key, path)) is not None
     }
     return ParsingReport(
@@ -272,6 +251,14 @@ async def _parsing_eval(
         probe,
         parse_meta,
     )
+
+
+def _paths_for(parser: Parser, sample: Sequence[str], vlm_sample: Sequence[str]) -> Sequence[str]:
+    return vlm_sample if parser.name in VLM_PARSES else sample
+
+
+def _targets(paths: Sequence[str], corpus: _Corpus) -> list[tuple[str, int]]:
+    return [(path, corpus.years[path]) for path in paths if path in corpus.years]
 
 
 def _probe(
@@ -328,7 +315,7 @@ async def _measure_existing(
                 path,
                 _decade(meta.decision_date),
                 meta.text_quality or "unknown",
-                text_quality(text, lexicon),
+                unknown_token_share(text, lexicon),
                 total,
                 resolved,
             )
@@ -386,7 +373,7 @@ async def _measure_docling(
                 path,
                 _decade(meta.decision_date),
                 meta.text_quality or "unknown",
-                text_quality(cleaned, lexicon),
+                unknown_token_share(cleaned, lexicon),
                 len(parsed.citations),
                 sum(1 for value in resolved.values() if value),
             )
@@ -605,7 +592,6 @@ class _Corpus:
         ).fetchall()
         self.meta: dict[str, Meta] = {}
         self.years: dict[str, int] = {}
-        self.data_home = ""
         self.scr_full: dict[tuple[int, int, int], list[tuple[bool, str]]] = defaultdict(list)
         self.scr_year_page: dict[tuple[int, int], list[tuple[bool, str]]] = defaultdict(list)
         self.insc: dict[str, set[str]] = defaultdict(set)
@@ -701,7 +687,7 @@ def _mean(values: Sequence[float]) -> float:
     return statistics.fmean(values) if values else 0.0
 
 
-def _recall(cases: Sequence[Case], outcomes: dict[str, Outcome], config: str = "bm25") -> list[float]:
+def _recall(cases: Sequence[Case], outcomes: dict[str, Outcome]) -> list[float]:
     return [
         recall_at_k(outcomes[case.case_id].ranked, set(case.gold), 50)
         for case in cases
@@ -741,17 +727,23 @@ def write_parsing_report(conn: psycopg.Connection, report: ParsingReport, report
         " methods but leaves out the crosswalk, which needs saved Citations. Compare it across"
         " parses, not against the existing text.",
         "",
-        "Text quality is the share of word tokens of 3+ letters that are not in the fixed English and"
-        " legal word list. Lower is better. BM25 is the only configuration: the older Gold Judgments"
-        " have no vectors until the full `embed` run, which waits for this result.",
+        "The *unknown-token share* is the share of word tokens of 3+ letters that are not in the fixed"
+        " English and legal word list. Lower is better. Text quality (the `ocr` or `born_digital`"
+        " classification) is a separate column. BM25 is the only configuration: the older Gold"
+        " Judgments have no vectors until the full `embed` run, which waits for this result.",
         "",
         "## Docling and its settings",
         "",
-        f"Docling version: {_docling_versions(report)}. Tesseract: 4.1.1 at `/usr/bin/tesseract`.",
+        f"Docling version: {_docling_versions(report)}. Tesseract:"
+        f" {_tesseract_versions(report)} at `/usr/bin/tesseract`.",
         "",
         "| Parse | Model or engine | OCR mode | Device | Threads |",
         "|---|---|---|---|---|",
         *(_settings_row(parse) for parse in [*_main_parses(report)[1:], *_vlm_parses(report)]),
+        "",
+        "Settings: "
+        + "; ".join(_settings_detail(parse) for parse in [*_main_parses(report)[1:], *_vlm_parses(report)])
+        + ".",
         "",
     ]
     if report.skipped:
@@ -763,7 +755,7 @@ def write_parsing_report(conn: psycopg.Connection, report: ParsingReport, report
     lines += [
         "## Overall",
         "",
-        "| Parse | Text quality | Citation count | Resolution rate | Masked cases |"
+        "| Parse | Unknown-token share | Citation count | Resolution rate | Masked cases |"
         " recall@50 BM25 (95% interval) |",
         "|---|---|---|---|---|---|",
         *(_overall_row(parse) for parse in _main_parses(report)),
@@ -777,17 +769,17 @@ def write_parsing_report(conn: psycopg.Connection, report: ParsingReport, report
         "",
         "## By decade of the Citing Judgment",
         "",
-        "| Parse | Decade | Judgments | Text quality | Citation count | Resolution rate |"
+        "| Parse | Decade | Judgments | Unknown-token share | Citation count | Resolution rate |"
         " Masked cases | recall@50 BM25 (95% interval) |",
         "|---|---|---|---|---|---|---|---|",
         *_groups(_main_parses(report), key="decade"),
         "",
         "## By Text quality of the Citing Judgment",
         "",
-        "| Parse | Text quality | Judgments | Text quality measure | Citation count |"
+        "| Parse | Text quality | Judgments | Unknown-token share | Citation count |"
         " Resolution rate | Masked cases | recall@50 BM25 (95% interval) |",
         "|---|---|---|---|---|---|---|---|",
-        *_groups(_main_parses(report), key="quality"),
+        *_groups(_main_parses(report), key="text_quality_class"),
         "",
         "## Parse time",
         "",
@@ -796,29 +788,34 @@ def write_parsing_report(conn: psycopg.Connection, report: ParsingReport, report
         "## Vision model on the 40-Judgment subset",
         "",
         f"The subset is {len(report.vlm_sample)} `ocr` Judgments from the sample, stratified by decade"
-        " and chosen by stable hash. It is the committed fixed list. 40 is too few for a reliable"
-        " recall@50, so recall is a note, not the decision.",
+        f" and chosen by stable hash. It is the committed fixed list. {len(report.vlm_sample)} is too"
+        " few for a reliable recall@50, so recall is a note, not the decision.",
+        "",
+        "| Parse | Judgments | Unknown-token share | Citation count | Resolution rate | Masked cases |"
+        " recall@50 (note) |",
+        "|---|---|---|---|---|---|---|",
+        *(_subset_row(report, parse) for parse in [*_main_parses(report), *_vlm_parses(report)]),
         "",
     ]
-    if _vlm_parses(report):
+    if len(_main_parses(report)) > 1:
         lines += [
-            "| Parse | Judgments | Text quality | Citation count | Resolution rate | Masked cases |"
-            " recall@50 (note) |",
-            "|---|---|---|---|---|---|---|",
-            *(_subset_row(report, parse) for parse in [*_main_parses(report), *_vlm_parses(report)]),
-            "",
             "### Paired per-Judgment differences",
             "",
             "Each value is the mean per-Judgment difference (other minus baseline), with a paired"
-            " bootstrap 95% interval. A negative text-quality difference is better.",
+            " bootstrap 95% interval. A negative unknown-token share difference is better.",
             "",
-            "| Comparison | Judgments | Text quality | Citation count | Resolution rate |",
+            "| Comparison | Judgments | Unknown-token share | Citation count | Resolution rate |",
             "|---|---|---|---|---|",
             *_paired_rows(report),
             "",
         ]
-    else:
-        lines += ["The vision-model parse did not run on this machine.", ""]
+    if not _vlm_parses(report):
+        lines += [
+            "The vision-model parse did not run on this machine: the GPU never had enough free"
+            " memory (the vLLM server holds about 23 GB), and on the CPU one page did not finish in"
+            " 16 minutes at the 2,048-token cap, so the 40-Judgment subset would take days.",
+            "",
+        ]
     lines += [
         "## Recommendation",
         "",
@@ -840,6 +837,15 @@ def _docling_versions(report: ParsingReport) -> str:
     return ", ".join(sorted(versions)) if versions else "unknown"
 
 
+def _tesseract_versions(report: ParsingReport) -> str:
+    versions = {
+        str(parse.settings.get("tesseract_version"))
+        for parse in [*_main_parses(report)[1:], *_vlm_parses(report)]
+        if parse.settings.get("tesseract_version")
+    }
+    return ", ".join(sorted(versions)) if versions else "not used"
+
+
 def _settings_row(parse: ParseResult) -> str:
     settings = parse.settings
     engine = settings.get("model_id") or settings.get("ocr_engine") or "default"
@@ -847,11 +853,21 @@ def _settings_row(parse: ParseResult) -> str:
     return f"| {parse.label} | `{engine}` | {mode} | {parse.device} | {settings.get('threads', '–')} |"
 
 
+def _settings_detail(parse: ParseResult) -> str:
+    settings = parse.settings
+    return (
+        f"`{parse.label}` do_ocr={settings.get('do_ocr')},"
+        f" do_table_structure={settings.get('do_table_structure')},"
+        f" force_full_page_ocr={settings.get('force_full_page_ocr')},"
+        f" lang={settings.get('lang', [])}"
+    )
+
+
 def _overall_row(parse: ParseResult) -> str:
     values = _recall(parse.cases, parse.outcomes)
     cells = [
         parse.label,
-        f"{parse.quality:.4f}",
+        f"{parse.unknown_share:.4f}",
         str(parse.citations),
         f"{parse.resolution_rate:.1%}",
         str(len(parse.cases)),
@@ -876,7 +892,7 @@ def _groups(parses: Sequence[ParseResult], *, key: str) -> list[str]:
                 parse.label,
                 group,
                 str(len(stats)),
-                f"{_mean([j.text_quality for j in stats]):.4f}",
+                f"{_mean([j.unknown_share for j in stats]):.4f}",
                 str(citations),
                 f"{resolved / citations:.1%}" if citations else "–",
                 str(len(cases)),
@@ -888,18 +904,21 @@ def _groups(parses: Sequence[ParseResult], *, key: str) -> list[str]:
 
 def _time_section(report: ParsingReport) -> list[str]:
     lines = [
-        "| Parse | Judgments | Pages | Median s/page | p95 s/page | Device |",
-        "|---|---|---|---|---|---|",
+        "| Parse | Judgments | Pages | Median s/Judgment | p95 s/Judgment | Median s/page |"
+        " p95 s/page | Device |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for parse in [*_main_parses(report)[1:], *_vlm_parses(report)]:
         metas = _metas(report, parse.name)
         if not metas:
             continue
+        per_judgment = [float(meta["seconds"]) for meta in metas]
         per_page = [float(meta["seconds_per_page"]) for meta in metas]
         pages = sum(int(meta["pages"]) for meta in metas)
         device = metas[-1].get("device", parse.device)
         lines.append(
             f"| {parse.label} | {len(metas)} | {pages} |"
+            f" {statistics.median(per_judgment):.2f} | {_percentile(per_judgment, 0.95):.2f} |"
             f" {statistics.median(per_page):.2f} | {_percentile(per_page, 0.95):.2f} |"
             f" {device} |"
         )
@@ -912,8 +931,8 @@ def _time_section(report: ParsingReport) -> list[str]:
             "",
         ]
     lines += [
-        "Projection to the 31,432 scans on this machine, from the measured s/page and the sample's"
-        " mean pages per Judgment:",
+        f"Projection to the {SCANS:,} scans on this machine, from the measured s/page and the"
+        " sample's mean pages per Judgment:",
         "",
         "| Parse | Seconds/page | Mean pages per Judgment | Projected time |",
         "|---|---|---|---|",
@@ -956,6 +975,12 @@ def _projection_rows(report: ParsingReport) -> list[str]:
     return rows
 
 
+def _projected_seconds(report: ParsingReport, name: str) -> float:
+    per_page = _per_page(report, name)
+    pages = _pages_per_judgment(report)
+    return statistics.median(per_page) * pages * SCANS if per_page and pages else 0.0
+
+
 def _duration(seconds: float) -> str:
     if seconds < 90:
         return f"{seconds:.0f} s"
@@ -977,7 +1002,7 @@ def _subset_row(report: ParsingReport, parse: ParseResult) -> str:
     cells = [
         parse.label,
         str(len(stats)),
-        f"{_mean([j.text_quality for j in stats]):.4f}",
+        f"{_mean([j.unknown_share for j in stats]):.4f}",
         str(citations),
         rate,
         str(len(cases)),
@@ -989,11 +1014,19 @@ def _subset_row(report: ParsingReport, parse: ParseResult) -> str:
 def _paired_rows(report: ParsingReport) -> list[str]:
     parses = {parse.name: parse for parse in [*_main_parses(report), *_vlm_parses(report)]}
     subset = set(report.vlm_sample)
-    baselines = [
-        ("existing", DOCLING_VLM),
-        (DOCLING_TEXT_LAYER, DOCLING_VLM),
-        (DOCLING_OCR, DOCLING_VLM),
-    ]
+    baselines = (
+        [
+            ("existing", DOCLING_VLM),
+            (DOCLING_TEXT_LAYER, DOCLING_VLM),
+            (DOCLING_OCR, DOCLING_VLM),
+        ]
+        if any(parse.name in VLM_PARSES for parse in report.parses.values())
+        else [
+            ("existing", DOCLING_TEXT_LAYER),
+            ("existing", DOCLING_OCR),
+            (DOCLING_TEXT_LAYER, DOCLING_OCR),
+        ]
+    )
     rows: list[str] = []
     for baseline, other in baselines:
         left, right = parses.get(baseline), parses.get(other)
@@ -1005,7 +1038,7 @@ def _paired_rows(report: ParsingReport) -> list[str]:
         if not shared:
             continue
         cells = [f"{left.label} to {right.label}", str(len(shared))]
-        for metric in ("text_quality", "citations", "resolution"):
+        for metric in ("unknown_share", "citations", "resolution"):
             if metric == "resolution":
                 a = [_rate(left_by_path[p]) for p in shared]
                 b = [_rate(right_by_path[p]) for p in shared]
@@ -1035,7 +1068,7 @@ def recommendation(report: ParsingReport) -> str:
         ocr_stats = {j.path: j for j in ocr.judgments if j.path in subset}
         shared = [j for j in vlm_stats if j.path in ocr_stats]
         if shared:
-            dq = _mean([j.text_quality - ocr_stats[j.path].text_quality for j in shared])
+            dq = _mean([j.unknown_share - ocr_stats[j.path].unknown_share for j in shared])
             dc = _mean([j.citations - ocr_stats[j.path].citations for j in shared])
             dr = _mean([_rate(j) - _rate(ocr_stats[j.path]) for j in shared])
             vlm_recall = _mean(
@@ -1050,20 +1083,22 @@ def recommendation(report: ParsingReport) -> str:
                     ocr.outcomes,
                 )
             )
-            clear = (dq <= -0.02 and dc >= 0 and dr >= 0) or (vlm_recall >= ocr_recall + 0.02)
             parts.append(
                 f"On the {len(shared)} shared subset Judgments, the vision model against fresh OCR:"
-                f" text quality {dq:+.4f} (negative is better), Citation count {dc:+.1f},"
+                f" unknown-token share {dq:+.4f} (negative is better), Citation count {dc:+.1f},"
                 f" Resolution rate {dr:+.1%}, recall@50 {vlm_recall:.4f} against {ocr_recall:.4f}"
                 f" (too few cases to rely on)."
             )
-            if clear:
-                gpu = _gpu_projection(report)
+            if dq <= -0.02 and dc >= 0 and dr >= 0:
                 parts.append(
-                    "The vision model clearly beats fresh OCR on the subset. Ask for GPU time for a"
-                    f" vision-model re-OCR of every scan. {gpu}"
+                    "Those numbers support asking for GPU time for a vision-model re-OCR of every"
+                    f" scan. {_gpu_projection(report)}"
                 )
                 return " ".join(parts)
+            parts.append(
+                "Those numbers do not clearly beat fresh OCR, so the choice stays between fresh OCR"
+                " and the existing text."
+            )
 
     if existing is None:
         parts.append("No existing-text measurement; the comparison cannot give a recommendation.")
@@ -1077,34 +1112,41 @@ def recommendation(report: ParsingReport) -> str:
         return " ".join(parts)
     fresh = _mean(_recall(ocr.cases, ocr.outcomes))
     gain = fresh - base
-    quality = _mean([j.text_quality for j in existing.judgments]) - _mean(
-        [j.text_quality for j in ocr.judgments]
+    quality = _mean([j.unknown_share for j in existing.judgments]) - _mean(
+        [j.unknown_share for j in ocr.judgments]
     )
+    projected = _projected_seconds(report, DOCLING_OCR)
     parts.append(
         f"Fresh OCR against the existing text on the sample: BM25 recall@50 {fresh:.4f} against"
-        f" {base:.4f} ({gain:+.4f}); text-quality error {quality:+.4f} (positive means fewer"
+        f" {base:.4f} ({gain:+.4f}); unknown-token share {quality:+.4f} (positive means fewer"
         f" unknown tokens); Citation count {ocr.citations} against {existing.citations}; Resolution"
-        f" rate {ocr.resolution_rate:.1%} against {existing.resolution_rate:.1%}."
+        f" rate {ocr.resolution_rate:.1%} against {existing.resolution_rate:.1%}; projected time"
+        f" for every scan {_duration(projected) if projected else 'unknown'}."
     )
     if text_layer is not None:
         layer = _mean(_recall(text_layer.cases, text_layer.outcomes))
         parts.append(
-            f"The text-layer parse alone gives recall@50 {layer:.4f}, so layout is not the main change."
+            f"The text-layer parse (layout alone) gives recall@50 {layer:.4f}, so layout is not the"
+            " main change."
         )
-    if gain >= 0.02:
-        parts.append(
-            "Re-OCR every scan: fresh OCR is at least 2 recall@50 points better. See the projection"
-            " above for the CPU time; the owner decides."
-        )
-    elif gain > 0:
-        decades = _better_decades(existing, ocr)
-        where = ", ".join(decades) if decades else "the decades where it gains"
-        parts.append(
-            f"Re-OCR only a slice ({where}): fresh OCR is better, but by less than 2 recall@50"
-            " points overall."
-        )
-    else:
+    decades = _better_decades(existing, ocr)
+    if gain <= 0:
         parts.append("Keep the existing text: fresh OCR is not better on BM25 recall@50.")
+    else:
+        where = (
+            ", ".join(
+                f"{decade} ({len([c for c in ocr.cases if c.citing_decade == decade])} cases)"
+                for decade in decades
+            )
+            if decades
+            else "none"
+        )
+        parts.append(
+            "A full re-OCR of every scan is a large cost for this gain. The decades where the"
+            f" point estimate is higher are {where}; the 1950s and 1960s cells have few cases, so"
+            " read them with their intervals. The owner decides: re-OCR only those decades, or keep"
+            " the existing text."
+        )
     return " ".join(parts)
 
 
