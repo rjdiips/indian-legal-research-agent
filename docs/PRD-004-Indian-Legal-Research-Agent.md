@@ -3,8 +3,8 @@
 | Field | Value |
 |---|---|
 | **Status** | Draft; data gate passed on 2026-11-06. The owner has committed to publishing the MCP server (§7) |
-| **Version** | 0.7 |
-| **Date** | 2026-12-02 |
+| **Version** | 0.8 |
+| **Date** | 2026-12-09 |
 | **Owner** | Rajdeep Sen |
 | **Type** | Learning and portfolio build on open judgment data |
 
@@ -31,7 +31,7 @@ These rules apply to the whole project, so this document can be read on its own.
 - **Response cache:** Key each LLM and decision-model response by a hash of model, prompt or questions, and input. The loaded LLM runs without a fixed seed, so replay means reading stored outputs, not recomputing them.
 - **Testing:** Run unit tests and CI against recorded responses. Run live model evaluations only as deliberate, budgeted jobs.
 - **Probabilities:** Treat all model probabilities as uncalibrated until they've been checked on this project's own labelled data. Set decision thresholds on an earlier or development set, then report results on a separate set.
-- **Stack:** Python 3.12 and `uv`, FastAPI, LangGraph with a Postgres checkpointer, official MCP SDK, Postgres 17 with `pgvector`, `tsvector` and `pg_trgm`, `bge-m3`, `bge-reranker-v2-m3`, Docling and PyMuPDF, self-hosted Langfuse, pytest, Docker Compose.
+- **Stack:** Python 3.12 and `uv`, FastAPI, LangGraph with a Postgres checkpointer, official MCP SDK, Postgres 17 with `pgvector`, `tsvector` and `pg_trgm`, `bge-m3`, `bge-reranker-v2-m3`, Docling (with Tesseract OCR) and PyMuPDF, self-hosted Langfuse, pytest, Docker Compose.
 
 **Typed decision model.** A typed decision model answers typed questions about a given state in one pass, and returns probabilities instead of generated text. Typed models suit choices that can be resolved from the evidence provided. Trained classifiers suit forecasts and numeric scoring with real outcome labels. Published comparisons report that typed models are [weaker on knowledge and reasoning, and overconfident](https://alphasignal.ai/news/artificial-analysis-decision-index-shows-jev-beats-claude-haiku-5-5-at-11x-speed).
 
@@ -91,7 +91,7 @@ Optional work that is not part of the build is listed in [§15](#15-optional-not
 | G6 | Stay free | Zero cash cost on either machine |
 | G7 | Publish the MCP server | Package on PyPI, listed in the official MCP registry. A new user can install it with one command and run a search on a CPU-only machine |
 | G8 | Research in parallel | Per-issue and per-authority fan-out reported against the sequential agent on multi-issue questions: gold-set recall, citation validity, calls, tokens, latency |
-| G9 | Measure parsing quality | Citation extraction, citation resolution and retrieval recall reported for the existing text against a Docling re-parse on the same sample |
+| G9 | Measure parsing quality | Text quality, citation extraction, citation resolution and retrieval recall reported for the existing text against Docling parses, including a fresh OCR of every page, on the same sample |
 | G10 | Report run costs | p50 and p95 latency and cost per question from Langfuse traces, in the agent evaluation and the README |
 
 **Non-goals:** legal advice; replacing a lawyer or commercial citator; all 15.9M High Court PDFs; regional-language retrieval in the MVP; live case status; a public legal-advice product; a hosted server; any paid hosting.
@@ -343,7 +343,7 @@ All data comes as a bulk download, so the build doesn't scrape. Don't scrape Ind
 | Parse and citation extraction | CPU | CPU |
 | Embedding | CPU; possibly over several nights | GPU; faster |
 | Reranking | CPU, as a batch | GPU |
-| OCR, if needed | Slow CPU | GPU, one job at a time |
+| OCR (fresh OCR of scanned pages, if §10 shows a gain) | CPU, Tesseract through Docling; measure pages a second on the sample first | GPU, one job at a time; a vision model only when enough GPU memory is free |
 | Typed decision model | CPU; measure latency, then size batch runs | GPU, sharing memory with retrieval; no OpenRouter quota used |
 | Answer-or-abstain classifier | CPU | CPU |
 | Agent evaluation | Overnight on the shared model | About 5–10 questions a day on OpenRouter |
@@ -380,14 +380,19 @@ Report results by decade, or limit the headline result to 1990 onward and disclo
 
 ### Parsing comparison
 
-About 80% of the corpus is OCR over scans. Measure how much a better parse helps, instead of assuming it.
+About 80% of the corpus is OCR over scans. Their text is the publisher's OCR layer, which is poor in the older decades ("Si11g", "Enginee1ing", "t!ie"). By default Docling keeps a PDF's text layer and runs OCR only on image areas with no text, so a default Docling parse does not test better OCR. Measure how much a better parse helps, instead of assuming it.
 
-1. Take a sample of about 200 judgments, stratified by decade and by `text_quality`.
-2. Re-parse them with Docling, alongside the existing text.
-3. Report, for each version: citation extraction rate, citation resolution rate, and recall@50 on masked citations from those judgments.
-4. Report the Docling parse time per judgment on CPU, and decide from both numbers whether to re-parse the whole corpus.
+1. Take a sample of about 200 judgments, stratified by decade and by `text_quality`, with most of them scans.
+2. Parse each one in these ways, alongside the existing text:
+   - Docling with the PDF's text layer (layout only);
+   - Docling with a fresh OCR of every page (`force_full_page_ocr`, Tesseract, CPU);
+   - optionally, a Docling vision model (GraniteDocling), only when enough GPU memory is free.
+3. Report, for each version: a text-quality measure (the share of words not in an English and legal word list), citation extraction rate, citation resolution rate, and recall@50 on masked citations from those judgments.
+4. Report the parse time per page and the projected time for all scanned judgments, and decide from these numbers whether to re-parse or re-OCR the whole corpus or only a slice.
 
-If the re-parse doesn't help, say so and keep the existing text.
+If a re-parse doesn't help, say so and keep the existing text. If a fresh OCR helps, it becomes a pipeline step before cleaning, and chunking, masking and embedding run again on the new text. Quote checks (G4) then use the new text.
+
+(Changed in 0.8, 2026-12-09: fresh OCR added. 0.7 compared only a default Docling parse.)
 
 ### Treatment
 
@@ -454,7 +459,7 @@ Keep a small fixed retrieval set (about 200 masked citations over a fixed corpus
 | 5 | Masked retrieval evaluation set |
 | 6 | Chunking, embedding, BM25 and dense search |
 | 7 | Hybrid search, reranking, retrieval report |
-| 8 | Parsing comparison: Docling re-parse of the sample, with extraction, resolution and recall results |
+| 8 | Parsing comparison: Docling parses of the sample (text layer, fresh OCR), with text-quality, extraction, resolution and recall results |
 | 9 | Decision-model port confirmed, treatment decisions and audit |
 | 10 | MCP servers with date enforcement |
 | 11–12 | Sequential LangGraph agents, verifier and validity flags; Langfuse tracing on every call |
@@ -487,7 +492,7 @@ Keep a small fixed retrieval set (about 200 masked citations over a fixed corpus
 | Published server users trust pattern-only treatment labels | Label source and confidence on every result; `unknown` instead of "good law"; disclaimer in the README and tool descriptions |
 | First-run download too large for users | Year-range selection in `init` |
 | Fan-out doesn't improve recall or cost | Report it; keep the sequential agent as the default |
-| Docling too slow on CPU for the whole corpus | Measure on the sample first; re-parse only the low-quality slice, or keep the existing text |
+| Docling or fresh OCR too slow on CPU for the whole corpus | Measure on the sample first; re-OCR only the low-quality slice (oldest decades first), use the GPU when free, or keep the existing text |
 | Published package goes unmaintained | Pin dependencies; index format version; state the support level in the README |
 
 ## 14. Open questions

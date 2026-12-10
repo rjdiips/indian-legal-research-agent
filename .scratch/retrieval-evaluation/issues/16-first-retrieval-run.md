@@ -16,6 +16,15 @@ Ticket 21 read 20 kept cases that still hold a Gold party word: 6 were real leak
 - [x] Unit tests: a query with "Burmah" and a Gold party "Burmah Shell Oil Storage" is flagged; a query whose only Gold words are in "State of Punjab" is not; a query with "Burmese" is not flagged for a Gold party "Burma Oil Company" (whole words only). An integration test: the report has both result sets on the fixture.
 - [x] Expect about 16,577 flagged cases of 95,510 on the full set (ticket 21); the 2015-on set has fewer. Record the number for the 2015-on set under `## Comments`.
 
+### Shared server disk (AGENTS.md, owner 2026-12-10)
+
+The server's `/` disk is a slow spinning disk that everyone shares. Every big job in this ticket (the `embed` run, any drop or rebuild of the BM25 index, any migration that builds an index on `chunks` or moves vectors) follows these rules:
+
+- [ ] Before each big job, check `cat /proc/pressure/io`. If `avg10` is above ~20, wait or scale the job down (fewer threads, smaller pages).
+- [ ] Stop and ask the owner before starting each big job, so that the owner can post it to the team first. Say what the job is, its expected time and its disk use.
+- [ ] Run long jobs off-hours where possible. Log at INFO or WARN, never DEBUG. Retries back off exponentially; no tight retry loops.
+- [ ] Remove temporary files (page images, exports) when the job ends, and stop any container that this ticket started and no longer uses.
+
 ### The run
 
 - [ ] `embed` has finished for every Judgment decided from 2015 on, and the HNSW index exists.

@@ -15,7 +15,7 @@ PRD G1 asks for recall@50, nDCG@10 and MRR on masked citations, with a reranking
 - hybrid plus reranker, with latency;
 - plus graph expansion.
 
-The results must be given by decade. PRD §10 also asks whether a Docling re-parse of the text improves citation extraction, resolution and recall. And PRD G7 asks for search that works on a CPU-only machine for the published MCP server.
+The results must be given by decade. PRD §10 also asks whether a better parse of the text improves citation extraction, resolution and recall. 31,432 of 38,415 Judgments (82%) are scans, and almost every Judgment before 2010 is one. Their text is the publisher's OCR layer, which is poor in the older decades ("Si11g", "Enginee1ing", "t!ie"). The poor text breaks citation extraction, the leak checks, BM25 and the sentence splitter. And PRD G7 asks for search that works on a CPU-only machine for the published MCP server.
 
 Four facts make the work hard:
 - **No human labels.** No person says which Judgments are relevant to a query. The test cases must come from the corpus itself (PRD §5).
@@ -37,7 +37,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 
    It fuses them with RRF, ranks Judgments by their best chunk, optionally adds graph neighbours, and reranks the top 50 with `bge-reranker-v2-m3`. Every channel uses the strict date filter.
 5. **Retrieval comparison.** `legal-agent retrieval-eval` runs each configuration over the Masked cases and writes `reports/retrieval-<snapshot_id[:12]>.md`.
-6. **Parsing comparison.** `legal-agent parsing-eval` re-parses a fixed sample of 200 Judgments with Docling. It compares citation extraction, resolution and recall@50 against the existing text, records the parse time, and writes `reports/parsing-<snapshot_id[:12]>.md`.
+6. **Parsing comparison.** `legal-agent parsing-eval` parses a fixed sample of 200 Judgments, mostly scans, in up to three Docling ways: with the PDF's text layer, with a fresh OCR of every page, and optionally with a vision model. It compares text quality, citation extraction, resolution and BM25 recall@50 against the existing text, records the time per page, and writes `reports/parsing-<snapshot_id[:12]>.md`. Its result decides whether the full-corpus run (ticket 19) uses the existing text or new text.
 7. **One database image.** Postgres moves from `pgvector/pgvector:pg17` to a pinned ParadeDB `-pg17` image, which carries both pgvector and `pg_search`.
 
 ## User Stories
@@ -51,7 +51,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 
 ### Masked cases: selection
 
-5. As an evaluator, I want one Masked case for each numbered Pinpoint paragraph that cites at least one usable Judgment, so that each passage counts once. In a Judgment with no numbered paragraphs, I want one Masked case for each body chunk window (story 24) that cites at least one usable Judgment. Otherwise the decades before the 1990s have almost no cases (changed after verification 1, 2026-12-09).
+5. As an evaluator, I want one Masked case for each numbered Pinpoint paragraph that cites at least one usable Judgment, so that each passage counts once. In a Judgment with no numbered paragraphs, I want one Masked case for each body chunk window (story 24) that cites at least one usable Judgment. Otherwise the decades before the 1990s have almost no cases (changed after verification 1, 2026-12-09). Only windows that start after the line where the judgment proper starts (for example "The Judgment of the Court was delivered by") give cases. The windows before it hold the editor's headnote, the "referred to" lists and the counsel, as in story 10. A Judgment with no such line keeps all its windows (changed after verification 1b, 2026-12-09).
 6. As an evaluator, I want the Gold set of a case to hold every distinct Judgment that a Resolved Citation in the paragraph points to, if that Judgment has text and an earlier Decision date. Then a paragraph that cites three cases has three correct answers, not one correct answer and two wrong ones.
 7. As an evaluator, I want `as_of_date` to be the Citing Judgment's Decision date, and every search to see only Judgments decided strictly before it (`decision_date < as_of_date`). Then neither the Citing Judgment nor a later Judgment can be a result.
 8. As an evaluator, I want a Cited Judgment decided on or after the Citing Judgment's Decision date left out of the Gold set and counted as `cited_not_earlier`. A Judgment cannot cite a later one, so such a link is a Resolution error.
@@ -62,9 +62,9 @@ The work has seven parts. Each is a command, and each writes a report where one 
 ### Masked cases: masking
 
 12. As an evaluator, I want the query to be the whole numbered paragraph. In a Judgment with no numbered paragraphs, the query is the body chunk window that holds the Citation, so the query and the index use the same windows.
-13. As an evaluator, I want every Citation span in the paragraph replaced by `[CITATION]`, whatever its Citation category and whether or not it is Resolved. This includes strings, case names, Supra mentions and Short names.
+13. As an evaluator, I want every Citation span in the paragraph replaced by `[CITATION]`, whatever its Citation category and whether or not it is Resolved. This includes strings, case names, Supra mentions and Short names. In a window case, a span that starts in the window before and ends in this window is masked too (changed after verification 1b).
 14. As an evaluator, I want markers joined only by spaces or punctuation (`:`, `=`, `;`, `,`, `and`) merged into one `[CITATION]`, so that a Parallel citation or a list of cases does not become a long row of markers.
-15. As an evaluator, I want a case dropped as `leak_name` if a Gold Judgment's party name (petitioner or respondent from metadata, normalised with `norm_party`) is still in the query, or if any *distinctive word* of that name is. A distinctive word has at least 4 letters, is not in a Generic party (`is_generic`), and is in few chunks (low document frequency). Verification 1 found partial names such as "Burmah [CITATION]" and spelling variants that the whole-name check missed.
+15. As an evaluator, I want a case dropped as `leak_name` if a Gold Judgment's party name (petitioner or respondent from metadata, normalised with `norm_party`) is still in the query, or if any *distinctive word* of that name is. A distinctive word has at least 4 letters, is not in a Generic party (`is_generic`), and is in few chunks (low document frequency). Verification 1 found partial names such as "Burmah [CITATION]" and spelling variants that the whole-name check missed. A case is also dropped when a Gold party word of at least 4 letters, not Generic, and in a larger number of chunks is within 6 words of a `[CITATION]` marker, for example "[CITATION], Salem" (changed after verification 1b). These rules do not catch every leak: a read of 20 kept cases that still hold a Gold party word found 6 real leaks (whole names of common words, "Patel Gordhandas' case", place words, OCR-glued tokens). So `retrieval-eval` flags a case as *may leak* when its query still holds any Gold party word with at least 4 letters, not in a Generic party, matched as a whole word in any case. The flag is computed when the evaluation runs; `mask` does not change. Every report gives each metric on all cases and on the cases without the flag, and says whether the order of the configurations is the same on both. The leaks help BM25 and exact-match more than dense search, so a changed order means the leaks change the result (changed after verification 1b review, 2026-12-09).
 16. As an evaluator, I want a case dropped as `leak_citation` if a Gold Judgment's metadata citation string is still in the query.
 17. As an evaluator, I want a case with fewer than 25 words after masking dropped as `too_short`. Such paragraphs are mostly lists of cases.
 18. As an evaluator, I want the pinpoint text after a citation string (`para 1159, per Sikri CJ`) kept. It names a paragraph and a judge, not the case. The report gives the number of cases that contain it.
@@ -137,16 +137,22 @@ The work has seven parts. Each is a command, and each writes a report where one 
 
 ### Parsing comparison
 
-51. As an evaluator, I want a sample of 200 Citing Judgments that have Masked cases, stratified by decade and Text quality, chosen by stable hash, and stored as a fixed list in the repo.
-52. As an evaluator, I want each sample Judgment's PDF read from its tar and parsed with Docling on CPU, one Judgment at a time. The parse time per Judgment and per page is recorded.
-53. As an evaluator, I want, for each parse (existing text and Docling): Citation extraction, Resolution, masking, and BM25 and hybrid search against the same main index. Only the query side changes, and the report states that limit.
+51. As an evaluator, I want a sample of 200 Citing Judgments that have Masked cases, stratified by decade and Text quality, chosen by stable hash, and stored as a fixed list in the repo. At least 150 are `ocr` (changed on 2026-12-09: scans are where a better parse can help).
+52. As an evaluator, I want each sample Judgment's PDF read from its tar and parsed, one Judgment at a time, in these ways (changed on 2026-12-09):
+    - **Docling, text layer:** the PDF's existing text layer with Docling's layout, OCR only on image areas with no text (Docling's default). This measures layout alone.
+    - **Docling, fresh OCR:** `force_full_page_ocr=True` with Tesseract (installed: 4.1.1), on CPU. This measures better OCR.
+    - **Docling, vision model:** Granite Docling V2 500M, on the GPU if it fits in the free GPU memory, otherwise on the CPU. It runs on a fixed subset of 40 scanned Judgments from the sample, after the other parses, because on the CPU it is slow and a full re-OCR with it would need a GPU anyway; the subset only shows whether it is worth GPU time. The 2B model is an extra row, only on the GPU when it fits. Never stop or move another GPU job. The report records the device, or that the 2B was skipped.
+
+    Docling's settings and version are recorded in the report. The parse time per Judgment and per page is recorded for each way.
+53. As an evaluator, I want, for each parse (existing text and each Docling way): a text-quality measure, Citation extraction, Resolution, masking, and BM25 search against the same main index. The text-quality measure is the share of word tokens (3+ letters) not in a fixed English and legal word list stored in the repo; it needs no model. Hybrid search is left out: the sample is mostly older Judgments, and their chunks have no vectors until the full `embed` run, which waits for this result. Only the query side changes, and the report states that limit: a better parse of the indexed Judgments would also help, so the gain is a lower bound.
 54. As an evaluator, I want `reports/parsing-<snapshot_id[:12]>.md` to give, for each parse:
+    - the text-quality measure;
     - the Citation extraction count;
     - the Resolution rate;
     - the number of Masked cases;
-    - recall@50 with its confidence interval.
+    - BM25 recall@50 with its confidence interval.
 
-    These are given overall, by decade and by Text quality, with the parse time. The report ends with a recommendation: re-parse the whole corpus, re-parse only a slice, or keep the existing text.
+    These are given overall, by decade and by Text quality, with the time per page and the projected time for all 31,432 scans on this machine's CPU. The report ends with a recommendation, with the numbers behind it: keep the existing text, re-OCR only a slice (for example the decades before 1990), or re-OCR every scan. A re-OCR becomes a pipeline step before cleaning, after which `chunk`, `mask` and `embed` run again on the new text (changed on 2026-12-09).
 
 ## Implementation Decisions
 
@@ -198,6 +204,8 @@ The work has seven parts. Each is a command, and each writes a report where one 
 - **Fusion without tuning.** RRF needs no weights. A 2025 study of French legal retrieval found that untuned fusion can score below the best single method (Louis et al., COLING 2025). So BM25 alone and dense alone always appear beside hybrid. If hybrid loses, the report says so.
 - **Annotated Central Acts.** Only the Act titles are used, to build section keys. The statutes text and the statutes server are not part of this spec. Store the derived Act list (title, short forms, key) as a committed file, with the dataset's record id.
 
+- **Shared server disk.** The server's `/` disk is a slow spinning disk that everyone shares (AGENTS.md). Every big job (re-embed, re-index, index build, full-corpus run, re-OCR, model download) starts only after `cat /proc/pressure/io` shows `avg10` at or below ~20 and after the owner has posted it to the team. Long jobs run off-hours where possible, log at INFO or WARN, back off on retries, and remove their temporary files (added on 2026-12-10).
+
 ## Testing Decisions
 
 - **Good tests check behaviour at a seam.** A test gives text, spans or a fixture corpus, and checks the result: the query, the drop reason, the chunks, the ranking, the stored rows or the report. It does not check private helpers or SQL text.
@@ -233,8 +241,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 - Turning queries into natural questions with an LLM.
 - A second reranker (PRD §15, optional).
 - `bge-m3` sparse (learned keyword) output.
-- A Docling re-parse of the whole corpus. This spec gives only the data for that decision.
-- OCR of PDFs with no text layer.
+- The re-OCR of the whole corpus or a slice. This spec gives only the data for that decision (story 54); the pipeline step is a later ticket if the owner chooses it.
 - The statutes server and statute text.
 - High Court and foreign Citations as Gold. Only Supreme Court Judgments are in the corpus.
 
