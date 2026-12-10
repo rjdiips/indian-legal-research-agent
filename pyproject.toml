@@ -26,7 +26,13 @@ legal-agent = "legal_agent.cli:main"
 
 [project.optional-dependencies]
 # Dense search and reranking (bge-m3, bge-reranker-v2-m3). Pulls in torch.
-full = ["indian-sc-judgments-mcp[full]", "docling"]
+# Docling is pinned to the version whose Granite Docling V2 presets ticket 18 uses.
+# The Granite Docling V2 transformers engine needs transformers 5.23 or newer.
+models = [
+  "indian-sc-judgments-mcp[models]",
+  "docling[vlm]==2.157.0",
+  "transformers>=5.23",
+]
 
 [dependency-groups]
 dev = [

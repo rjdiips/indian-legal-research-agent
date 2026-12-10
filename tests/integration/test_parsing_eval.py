@@ -1,4 +1,4 @@
-"""`parsing-eval` end to end on the fixture corpus with a fake parser (ticket 18)."""
+"""`parsing-eval` end to end on the fixture corpus with one fake parser per parse name (ticket 18)."""
 
 import datetime as dt
 import io
@@ -12,8 +12,17 @@ from indian_sc_judgments_mcp.corpus.fetch import english_tar_keys, local_path
 from indian_sc_judgments_mcp.search.index import build_chunks
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.eval.mask import mask_cases
-from legal_agent.eval.parsing_eval import parsing_eval, write_parsing_report
-from legal_agent.parsing.docling_reparse import ParsedDoc, write_sample
+from legal_agent.eval.parsing_eval import parsing_eval, recommendation, write_parsing_report
+from legal_agent.parsing.docling_reparse import (
+    DOCLING_OCR,
+    DOCLING_TEXT_LAYER,
+    DOCLING_VLM,
+    DOCLING_VLM_2B,
+    ParsedDoc,
+    cache_key,
+    write_sample,
+    write_vlm_sample,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -34,22 +43,24 @@ OWN = {
 }
 
 
-class FakeEmbed:
-    def __init__(self, vector):
-        self.vector = vector
-
-    def __call__(self, _query):
-        return self.vector
-
-
 class FakeParser:
-    name = "docling-fake-1"
+    def __init__(self, name, text=TEXT, *, settings=None, device="cpu"):
+        self.name = name
+        self.text = text
+        self.settings = settings or {"docling_version": "fake-1", "device": device}
+        self.device = device
+        self.calls = 0
 
-    def __init__(self, texts: dict[str, str]):
-        self.texts = texts
+    @property
+    def cache_key(self):
+        return cache_key(self.name, self.settings)
 
-    def parse(self, pdf: bytes) -> ParsedDoc:
-        return ParsedDoc(self.texts[pdf.decode()], pages=3)
+    def parse(self, pdf: bytes, page_range=None) -> ParsedDoc:
+        self.calls += 1
+        return ParsedDoc(self.text, pages=3)
+
+    def fall_back_to_cpu(self) -> bool:
+        return False
 
 
 def _tar(home, files: dict[str, str]) -> None:
@@ -70,47 +81,92 @@ def home(conn, tmp_path):
     migrate(conn, MIGRATIONS_DIR)
     build_chunks(conn, data_home=home)  # mask needs the windows and the term frequencies
     mask_cases(conn, data_home=home)
-    conn.execute(
-        "UPDATE chunks SET embedding = (SELECT array_agg(((ordinal * 31 + d) % 17)::float4 / 17)"
-        "::halfvec(1024) FROM generate_series(1, 1024) d), embed_model = 'fake'"
-    )
+    conn.execute("UPDATE masked_cases SET text_quality = 'ocr'")
     _tar(home, {f"{CITING}_EN.pdf": TEXT.encode().hex()})
     return home
 
 
-def _run(conn, home, postgres_url, tmp_path):
-    vector = conn.execute("SELECT embedding::text FROM chunks LIMIT 1").fetchone()[0]
+def _run(conn, home, postgres_url, tmp_path, *, vlm_text=TEXT):
     sample = tmp_path / "sample.json"
+    vlm_sample = tmp_path / "vlm.json"
     write_sample([CITING], sample)
-    parser = FakeParser({TEXT.encode().hex(): TEXT})
+    write_vlm_sample([CITING], vlm_sample)
+    parsers = [
+        FakeParser(DOCLING_TEXT_LAYER),
+        FakeParser(
+            DOCLING_OCR,
+            "A v. B\nThe Judgment of the Court was delivered by X, J.\n"
+            f"1. {FILL} The rule in [1990] 1 SCR 99 applies; t!ie word zyzzyva marks this.\n",
+        ),
+        FakeParser(DOCLING_VLM, vlm_text, device="cpu"),
+    ]
     return parsing_eval(
         conn,
         data_home=home,
         dsn=postgres_url,
-        embed=FakeEmbed([float(x) for x in vector.strip("[]").split(",")]),
-        parser=parser,
+        parsers=parsers,
         sample_path=sample,
+        vlm_sample_path=vlm_sample,
+        skipped={DOCLING_VLM_2B: "skipped: GPU memory"},
     )
 
 
-def test_both_parses_are_measured_and_the_report_recommends(conn, home, postgres_url, tmp_path):
+def test_each_parse_is_measured_and_the_report_names_them(conn, home, postgres_url, tmp_path):
     report = _run(conn, home, postgres_url, tmp_path)
 
     path = write_parsing_report(conn, report, tmp_path / "reports")
     text = path.read_text()
 
-    assert report.existing.citations >= 1 and report.docling.citations >= 1
-    assert report.existing.cases and report.docling.cases
-    assert "Existing text" in text and "Docling" in text
-    for label in ("Citation count", "Resolution rate", "Masked cases", "recall@50", "Parse time"):
-        assert label in text
+    assert set(report.parses) == {"existing", DOCLING_TEXT_LAYER, DOCLING_OCR, DOCLING_VLM}
+    assert all(parse.citations >= 1 for parse in report.parses.values())
+    assert report.probe is not None and report.probe.pages == 3
+    for label in (
+        "Existing text",
+        "Docling, text layer",
+        "Docling, fresh OCR (Tesseract)",
+        "Docling VLM, Granite Docling V2 500M",
+        "citation",
+        "Citation count",
+        "Resolution rate",
+        "Masked cases",
+        "recall@50",
+        "Text quality",
+        "Parse time",
+        "Vision model on the 40-Judgment subset",
+        "Paired per-Judgment differences",
+        "skipped: GPU memory",
+        "Recommendation",
+    ):
+        assert label.lower() in text.lower()
     assert "only the query side changes" in text
-    assert "Recommendation" in text
-    assert "per Judgment" in text and "per page" in text
+    assert "hybrid" not in text.lower()
+    assert "per page" in text.lower() or "s/page" in text.lower()
 
 
-def test_the_fake_parser_reproduces_the_same_masked_query(conn, home, postgres_url, tmp_path):
+def test_the_fake_parsers_reproduce_the_same_masked_case(conn, home, postgres_url, tmp_path):
     report = _run(conn, home, postgres_url, tmp_path)
 
-    assert [c.query for c in report.docling.cases] == [c.query for c in report.existing.cases]
-    assert [c.gold for c in report.docling.cases] == [c.gold for c in report.existing.cases]
+    def cases(name):
+        return {c.case_id: (c.query, c.gold) for c in report.parses[name].cases}
+
+    assert cases(DOCLING_TEXT_LAYER) == cases("existing")
+    assert cases(DOCLING_VLM) == cases("existing")
+
+
+def test_the_ocr_noise_shows_in_its_text_quality(conn, home, postgres_url, tmp_path):
+    report = _run(conn, home, postgres_url, tmp_path)
+
+    existing = report.parses["existing"].judgments[0].text_quality
+    fresh = report.parses[DOCLING_OCR].judgments[0].text_quality
+
+    assert fresh > existing
+
+
+def test_the_settings_and_the_probe_reach_the_report(conn, home, postgres_url, tmp_path):
+    report = _run(conn, home, postgres_url, tmp_path)
+
+    settings = report.parses[DOCLING_VLM].settings
+    assert settings["docling_version"] == "fake-1" and settings["device"] == "cpu"
+    assert "fake-1" in recommendation(report) or "recall@50" in recommendation(report)
+    text = write_parsing_report(conn, report, tmp_path / "reports").read_text()
+    assert "fake-1" in text and "5-page" not in text  # the probe here is one fake of 3 pages

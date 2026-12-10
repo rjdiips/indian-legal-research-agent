@@ -15,7 +15,7 @@ legal-agent mask                              # Masked cases + reports/masked-<s
 legal-agent chunk                             # chunks and their section keys in Postgres
 legal-agent embed                             # bge-m3 vectors for the chunks, resumable
 legal-agent retrieval-eval                    # compare BM25, dense, hybrid, reranker and expansion
-legal-agent parsing-eval                      # re-parse the fixed sample with Docling and compare
+legal-agent parsing-eval                      # compare the existing text with up to three Docling parses
 legal-agent report                            # write reports/corpus-<snapshot>.md for the latest Snapshot
 legal-agent run                               # ingest, extract, clean, cite, chunk and mask, then report
 legal-agent run --tar-years 1950-2026         # ... for every Reporter year
@@ -46,7 +46,7 @@ from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.disk import DiskGuard, LowDisk
 from legal_agent.eval.mask import mask_cases
 from legal_agent.eval.mask_report import write_masked_report
-from legal_agent.eval.parsing_eval import parsing_eval, write_parsing_report
+from legal_agent.eval.parsing_eval import parse_only, parsing_eval, write_parsing_report
 from legal_agent.eval.retrieval_eval import (
     IDF_TERM_LIMIT,
     LABELS,
@@ -58,6 +58,7 @@ from legal_agent.eval.retrieval_eval import (
 )
 from legal_agent.extract import extract_text
 from legal_agent.ingest import ingest_corpus
+from legal_agent.parsing.docling_reparse import DOCLING_PARSERS, ParserUnavailable
 from legal_agent.pipeline import REPORTS_DIR, run_corpus, write_report
 
 
@@ -156,9 +157,22 @@ def main(argv: list[str] | None = None) -> int:
         "--latency-cases", type=int, default=LATENCY_CASES, help="cases timed one at a time"
     )
     evaluate.add_argument("--max-terms", type=int, default=None, help="BM25 terms kept (0: every term)")
-    commands.add_parser(
+    parsing = commands.add_parser(
         "parsing-eval",
         help="re-parse the fixed sample with Docling and write reports/parsing-*.md (needs the models extra)",
+    )
+    parsing.add_argument(
+        "--parsers",
+        type=parser_names,
+        default=list(DOCLING_PARSERS),
+        metavar="PARSER[,PARSER]",
+        help="parses to run (default: all; %(default)s)",
+    )
+    parsing.add_argument("--threads", type=int, default=16, help="CPU threads for a parse (default 16)")
+    parsing.add_argument(
+        "--parse-only",
+        action="store_true",
+        help="fill the parse cache and stop, without measuring or writing a report",
     )
     commands.add_parser("report", help="write the run report for the latest Snapshot to reports/")
     run = commands.add_parser(
@@ -206,7 +220,7 @@ def _dispatch(args: argparse.Namespace, settings: Settings, home: Path, guard: D
         if args.command == "retrieval-eval":
             return _retrieval_eval(conn, settings, home, args)
         if args.command == "parsing-eval":
-            return _parsing_eval(conn, settings, home)
+            return _parsing_eval(conn, settings, home, args)
         if args.command == "report":
             print(f"report -> {write_report(conn, data_home=home)}")
             return 0
@@ -385,27 +399,66 @@ def _retrieval_eval(
     return 0
 
 
-def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path) -> int:
-    from legal_agent.parsing.docling_reparse import SAMPLE_PATH, DoclingParser, read_sample
+def parser_names(value: str) -> list[str]:
+    """A comma-separated list of parse names, checked against the ticket's parses."""
+    names = [name.strip() for name in value.split(",") if name.strip()]
+    unknown = [name for name in names if name not in DOCLING_PARSERS]
+    if unknown:
+        raise argparse.ArgumentTypeError(
+            f"unknown parser(s) {', '.join(unknown)}; choose from {', '.join(DOCLING_PARSERS)}"
+        )
+    return names or list(DOCLING_PARSERS)
+
+
+def _parsing_eval(conn: psycopg.Connection, settings: Settings, home: Path, args) -> int:
+    from legal_agent.parsing.docling_reparse import (
+        SAMPLE_PATH,
+        VLM_SAMPLE_PATH,
+        build_parser,
+        read_sample,
+        read_vlm_sample,
+    )
 
     migrate(conn, MIGRATIONS_DIR)
     sample = read_sample(SAMPLE_PATH)
-    chosen = choose_device(None)
-    model = BgeM3(chosen)
+    vlm_sample = read_vlm_sample(VLM_SAMPLE_PATH)
+    parsers = []
+    skipped: dict[str, str] = {}
+    for name in args.parsers:
+        try:
+            parsers.append(build_parser(name, threads=args.threads))
+        except ParserUnavailable as unavailable:
+            skipped[name] = str(unavailable)
+    if args.parse_only:
+        runs = parse_only(
+            conn,
+            data_home=home,
+            parsers=parsers,
+            sample_path=SAMPLE_PATH,
+            vlm_sample_path=VLM_SAMPLE_PATH,
+        )
+        for name, run in runs.items():
+            print(f"  {name:<24}parsed {run.parsed}, skipped {run.skipped}, errors {len(run.errors)}")
+        for name, reason in skipped.items():
+            print(f"  {name:<24}{reason}")
+        return 0
     report = parsing_eval(
         conn,
         data_home=home,
         dsn=settings.database_url,
-        embed=lambda text: model.encode([text])[0],
-        parser=DoclingParser(),
+        parsers=parsers,
         sample_path=SAMPLE_PATH,
+        vlm_sample_path=VLM_SAMPLE_PATH,
+        skipped=skipped,
     )
     path = write_parsing_report(conn, report, REPORTS_DIR)
     print(f"report -> {path}")
     print(f"  {'sample':<24}{len(sample)}")
-    print(f"  {'docling parsed':<24}{report.reparse.parsed}")
-    print(f"  {'docling skipped':<24}{report.reparse.skipped}")
-    print(f"  {'docling errors':<24}{len(report.reparse.errors)}")
+    print(f"  {'vision subset':<24}{len(vlm_sample)}")
+    for name, run in report.reparse.items():
+        print(f"  {name:<24}parsed {run.parsed}, skipped {run.skipped}, errors {len(run.errors)}")
+    for name, reason in report.skipped.items():
+        print(f"  {name:<24}{reason}")
     return 0
 
 
