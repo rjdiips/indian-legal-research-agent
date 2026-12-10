@@ -25,13 +25,24 @@ The server's `/` disk is a slow spinning disk that everyone shares. Every big jo
 - [ ] Run long jobs off-hours where possible. Log at INFO or WARN, never DEBUG. Retries back off exponentially; no tight retry loops.
 - [ ] Remove temporary files (page images, exports) when the job ends, and stop any container that this ticket started and no longer uses.
 
+### Chunk vectors in their own table (owner decision, 2026-12-10)
+
+Ticket 18 decided to keep the existing text, so the home laptop runs `embed` over every year. A vector stored in `chunks` makes each batch rewrite the BM25 index, which is far too slow and touches an index the search needs. Move the vectors out, so the home run never drops the BM25 index.
+
+- [x] Migration `0018_chunk_vectors.sql`: `chunk_vectors(chunk_id pk references chunks, embedding halfvec(1024) not null, embed_model, chunker_version)` with the HNSW index on `embedding` (m 16, ef_construction 64). Move the vectors in `chunks.embedding`, then drop that column and `chunks_hnsw_idx`. Do not touch `chunks_bm25_idx`.
+- [x] `embed` writes one multi-row INSERT into `chunk_vectors` per batch, commits per batch, and reads pending chunks by the same keyset page. A chunk is pending when it has no vector for the current model and chunker version.
+- [x] Dense search joins `chunk_vectors`. `embedded_only` in BM25, exact-match and graph expansion is `EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = chunks.chunk_id)`. The strict date filter and `hnsw.iterative_scan` stay.
+- [x] `chunk` deletes a vector when its text or chunker version changed, and the foreign key deletes it with the chunk.
+- [x] Tests, spec story 28 and the glossary use `chunk_vectors`, not `chunks.embedding`.
+- [x] The temporary embed wrapper that dropped and rebuilt `chunks_bm25_idx` is removed. Do not run `embed` or `retrieval-eval` on the shared server.
+
 ### The run
 
 - [ ] `embed` has finished for every Judgment decided from 2015 on, and the HNSW index exists.
 - [ ] `reports/retrieval-<snapshot_id[:12]>.md` is committed for that set.
 - [ ] If BM25 p95 latency is over 1 second, the 32-term limit is on, and the report says so.
 - [ ] Record under `## Comments`: the device used, the measured chunks a second, the flagged cases, whether the order of the configurations changed without them, and any finding that changes the spec.
-- [ ] After this ticket, stop `embed` at the 2015 limit. It continues backward over the older text only after ticket 18 has decided whether the scans are re-OCR'd, so no vector is built twice. Ticket 19 runs the final comparison.
+- [ ] After this ticket, `embed` may continue backward over the older text: ticket 18 decided on 2026-12-10 to keep the existing text, so no vector is built twice. Ticket 19 runs the final comparison.
 
 ## Comments
 
@@ -39,6 +50,4 @@ Built on 2026-12-09. The *may leak* flag is in place (commits `3a507a8` and `81a
 
 `embed` takes `--since YYYY-MM-DD` so the run stops at the 2015 limit. `pending_texts`, `_count` and `_page` take the same limit.
 
-The BM25 index made each embedding row update take over 90 seconds on the shared disk. The embed wrapper drops `chunks_bm25_idx` for the run and rebuilds it after. The change is operational, not in the migrations.
-
-Run start: 2026-12-09, `embed --since 2015-01-01`, detached. Log: `/tmp/opencode/embed-2015.log`. The retrieval report and the remaining counts are added when the run finishes.
+The first server attempt reached 12,024 chunks before the host restarted. It also showed that a vector written into `chunks` rewrites the BM25 index: one row took over 90 seconds. On 2026-12-10 the vectors moved to `chunk_vectors` (migration `0018_chunk_vectors.sql`). `embed` inserts each batch with one multi-row INSERT into that table, and dense search joins it. The server did not apply the migration and ran no further `embed`. The run and the report move to the home laptop, per `docs/laptop-migration.md`; the run items stay open here.

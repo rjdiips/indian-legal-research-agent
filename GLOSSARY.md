@@ -96,6 +96,10 @@ _Avoid_: editorial Treatment
 A searchable piece of a Judgment: one numbered Pinpoint paragraph, one part of a long paragraph or headnote split at sentence boundaries (at most 400 words), or one part of the whole text of a Judgment with no numbered paragraphs. A chunk with paragraph NULL and section `body` is a body window.
 _Avoid_: Block, fragment
 
+**Chunk vector**:
+The `bge-m3` vector for a Chunk, stored as `halfvec(1024)` in the `chunk_vectors` table. It is in its own table, so `embed` never writes to `chunks` or its BM25 index. A vector row records the model and the chunker version that made it.
+_Avoid_: Embedding column, chunk embedding
+
 **Judgment start line**:
 In a Judgment with no numbered paragraphs, the line where the judgment proper starts: a delivery line ("The Judgment of the Court was delivered by ..."), a line that is only `JUDGMENT`, or a judge's name opening the judgment. Only body Chunk windows that start at or after it give Masked cases. The text before it is the editor's headnote, "referred to" lists and counsel. A Judgment with no such line keeps all its windows.
 _Avoid_: body start, judgment body

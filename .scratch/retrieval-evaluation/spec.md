@@ -29,7 +29,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 
 1. **Full-corpus text.** Download and extract the tars for all Reporter years (1950–2026) with the existing `ingest`, `extract-text`, `clean-text` and `cite` commands. Long commands stop cleanly when free disk falls below 100 GB. The run report records the app's disk use by item. All tars are kept.
 2. **Masked retrieval evaluation set.** `legal-agent mask` makes one Masked case for each numbered Pinpoint paragraph that cites an earlier Judgment with text. It replaces every Citation span with `[CITATION]`, drops leaking or short cases, and saves the rest with their Gold sets.
-3. **Chunks and indexes.** `legal-agent chunk` turns each Judgment into chunks (paragraphs, and the headnote) in Postgres, with statute-section keys. A BM25 index (ParadeDB `pg_search`) covers the chunk text. `legal-agent embed` adds `bge-m3` vectors as `halfvec(1024)`, with an HNSW index.
+3. **Chunks and indexes.** `legal-agent chunk` turns each Judgment into chunks (paragraphs, and the headnote) in Postgres, with statute-section keys. A BM25 index (ParadeDB `pg_search`) covers the chunk text. `legal-agent embed` adds `bge-m3` vectors as `halfvec(1024)` in a separate `chunk_vectors` table, with an HNSW index.
 4. **Search.** One `search_judgments` function in the published package runs three channels at the same time:
    - BM25;
    - dense;
@@ -98,7 +98,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 25. As a searcher, I want the text before the first numbered paragraph (the headnote, where present) stored as chunks with section `headnote`. All other chunks have section `body`.
 26. As a searcher, I want each chunk to store the statute-section keys it mentions, so that the exact-match channel can find "Section 438 CrPC" however it is written.
 27. As a searcher, I want BM25 on the chunk text through ParadeDB `pg_search`, so that keyword search is true BM25 (with IDF), works with the date filter in one SQL query, and needs no model.
-28. As a searcher, I want `bge-m3` dense vectors stored as `halfvec(1024)`. On 2026-12-07, a test on 200 masked queries and 15,000 paragraphs gave the same recall@50, nDCG@10 and MRR with 16-bit and 32-bit vectors, with 99.97% top-50 overlap.
+28. As a searcher, I want `bge-m3` dense vectors stored as `halfvec(1024)` in a separate `chunk_vectors` table, so `embed` never writes to `chunks` or its BM25 index. On 2026-12-07, a test on 200 masked queries and 15,000 paragraphs gave the same recall@50, nDCG@10 and MRR with 16-bit and 32-bit vectors, with 99.97% top-50 overlap.
 29. As the owner, I want `embed` to be resumable. It embeds newest Judgments first, commits after each batch, and skips chunks that already have a vector for the current model and chunker version.
 30. As the owner, I want `embed` to use free GPU memory when at least 3 GB is free, and the CPU otherwise. It uses batches of 8 at 512 tokens. On a GPU out-of-memory error, it halves the batch, and if that fails it continues on CPU. On CPU it runs at low priority (`nice`) on 16 threads.
 31. As the owner, I want `embed` to check, before its first run on a device, that 100 chunks embedded on CPU and on GPU differ in cosine score by less than 0.001.
@@ -180,11 +180,12 @@ The work has seven parts. Each is a command, and each writes a report where one 
 - **Migrations.**
   - `0013_masked_cases.sql`: `masked_cases(case_id pk, citing_path, opinion, paragraph, as_of_date not null, query not null, gold text[] not null with at least one element, text_quality, snapshot_id, masker_version)`. Dropped cases are not stored. The run counts them.
   - `0014_chunks.sql`:
-    - `chunks(chunk_id pk, path, opinion, ordinal, paragraph, section, char_start, char_end, text, decision_date, section_keys text[], embedding halfvec(1024) null, embed_model, chunker_version, snapshot_id)`;
+    - `chunks(chunk_id pk, path, opinion, ordinal, paragraph, section, char_start, char_end, text, decision_date, section_keys text[], chunker_version, snapshot_id)`;
+    - `chunk_vectors(chunk_id pk references chunks, embedding halfvec(1024) not null, embed_model, chunker_version)`, so `embed` never writes to `chunks` or its BM25 index;
     - the `pg_search` BM25 index on `text`;
     - a GIN index on `section_keys`;
     - a btree index on `decision_date`.
-  - The HNSW index is built by `embed` at the end of its first complete run, then kept up to date by inserts.
+  - The HNSW index on `chunk_vectors.embedding` is created by the migration and kept up to date by inserts. `embed` also ensures it at the end of a run.
 - **Commands.**
   - `legal-agent run` adds `mask` and `chunk` after `cite`.
   - `embed`, `retrieval-eval` and `parsing-eval` are separate commands, because they run for hours.

@@ -1,8 +1,9 @@
-"""Dense search over `chunks.embedding` with HNSW and the strict date filter (ticket 11).
+"""Dense search over `chunk_vectors` with HNSW and the strict date filter (ticket 11).
 
-The vector is `bge-m3`, `halfvec(1024)`. HNSW uses m 16, ef_construction 64 and ef_search 100.
-`hnsw.iterative_scan = relaxed_order` lets a strict date filter still fill the result list.
-`exact=True` turns the index off and gives the true nearest chunks, for the HNSW recall check.
+The vector is `bge-m3`, `halfvec(1024)`, in its own table so `embed` never writes to `chunks`. HNSW
+uses m 16, ef_construction 64 and ef_search 100. `hnsw.iterative_scan = relaxed_order` lets a strict
+date filter still fill the result list. `exact=True` turns the index off and gives the true nearest
+chunks, for the HNSW recall check.
 """
 
 from __future__ import annotations
@@ -18,10 +19,11 @@ _DEFAULT_LIMIT = 50
 
 
 def build_index(conn: psycopg.Connection) -> None:
-    """Build the HNSW index. `embed` calls this at the end of its first complete run."""
+    """Build the HNSW index. The migration also creates it; `embed` calls this at the end of a run."""
     conn.execute(
-        "CREATE INDEX IF NOT EXISTS chunks_hnsw_idx ON chunks USING hnsw (embedding halfvec_cosine_ops)"
-        " WITH (m = 16, ef_construction = 64) WHERE embedding IS NOT NULL"
+        "CREATE INDEX IF NOT EXISTS chunk_vectors_hnsw_idx ON chunk_vectors"
+        " USING hnsw (embedding halfvec_cosine_ops)"
+        " WITH (m = 16, ef_construction = 64)"
     )
 
 
@@ -42,11 +44,11 @@ def search(
             conn.execute("SET LOCAL enable_indexscan = off")
             conn.execute("SET LOCAL enable_bitmapscan = off")
         rows = conn.execute(
-            "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date,"
-            " embedding <=> %s::halfvec AS distance"
-            " FROM chunks"
-            " WHERE embedding IS NOT NULL AND decision_date IS NOT NULL AND decision_date < %s"
-            " ORDER BY distance, chunk_id"
+            "SELECT c.chunk_id, c.path, c.opinion, c.paragraph, c.section, c.text, c.decision_date,"
+            " v.embedding <=> %s::halfvec AS distance"
+            " FROM chunks c JOIN chunk_vectors v ON v.chunk_id = c.chunk_id"
+            " WHERE c.decision_date IS NOT NULL AND c.decision_date < %s"
+            " ORDER BY distance, c.chunk_id"
             " LIMIT %s",
             [literal, as_of_date, limit],
         ).fetchall()

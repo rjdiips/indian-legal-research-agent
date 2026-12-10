@@ -57,7 +57,7 @@ def _run(conn, home, model=None, **kwargs):
 
 
 def _vectors(conn):
-    return conn.execute("SELECT embedding IS NOT NULL, embed_model FROM chunks").fetchall()
+    return conn.execute("SELECT embedding IS NOT NULL, embed_model FROM chunk_vectors").fetchall()
 
 
 def test_embed_stores_a_vector_and_the_model_name(conn, home):
@@ -125,7 +125,8 @@ def test_since_embeds_only_judgments_on_or_after_the_date(conn, home):
 
     assert report.embedded == len(model.texts)
     present = conn.execute(
-        "SELECT path, bool_and(embedding IS NOT NULL) FROM chunks GROUP BY path"
+        "SELECT c.path, bool_and(v.chunk_id IS NOT NULL) FROM chunks c"
+        " LEFT JOIN chunk_vectors v ON v.chunk_id = c.chunk_id GROUP BY c.path"
     ).fetchall()
     assert dict(present) == {CITING: False, OTHER: True}
 
@@ -162,8 +163,10 @@ def test_a_stop_and_restart_never_embeds_a_chunk_twice(conn, home):
 def test_the_hnsw_index_is_built_at_the_end(conn, home):
     _run(conn, home)
 
-    (name,) = conn.execute("SELECT indexname FROM pg_indexes WHERE indexname = 'chunks_hnsw_idx'").fetchone()
-    assert name == "chunks_hnsw_idx"
+    (name,) = conn.execute(
+        "SELECT indexname FROM pg_indexes WHERE indexname = 'chunk_vectors_hnsw_idx'"
+    ).fetchone()
+    assert name == "chunk_vectors_hnsw_idx"
 
 
 def test_pending_texts_are_for_the_model_and_chunker_version(conn, home):
@@ -195,7 +198,8 @@ def test_a_chunker_version_bump_reembeds_once(conn, home, monkeypatch):
 
     build_chunks(conn, data_home=home)
     assert {version for (version,) in conn.execute("SELECT chunker_version FROM chunks")} == {"3"}
-    assert all(embedding is None for (embedding,) in conn.execute("SELECT embedding FROM chunks"))
+    (vectors,) = conn.execute("SELECT count(*) FROM chunk_vectors").fetchone()
+    assert vectors == 0
 
     first, _ = _run(conn, home)
     second, model = _run(conn, home)

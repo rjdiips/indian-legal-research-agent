@@ -1,11 +1,12 @@
 """`embed`: store bge-m3 vectors for chunks, resumable and newest first (ticket 10).
 
-One batch is one transaction, so a stop loses at most the batch in flight. A chunk is skipped when
-it already has a vector for the same model and chunker version. `embed` reads one page of about
-2,000 pending chunks and walks later pages with a keyset condition, so it does not sort two million
-rows for every batch (verification 1, fix 5). On an out-of-memory error the batch halves; if one
-chunk still fails on the GPU, the run continues on the CPU. The HNSW index is built when the run
-completes.
+Vectors live in `chunk_vectors`, so an embedding batch never writes to `chunks` and never touches its
+BM25 index. One batch is one transaction and one multi-row INSERT, so a stop loses at most the batch
+in flight. A chunk is skipped when it already has a vector for the same model and chunker version.
+`embed` reads one page of about 2,000 pending chunks and walks later pages with a keyset condition, so
+it does not sort two million rows for every batch (verification 1, fix 5). On an out-of-memory error
+the batch halves; if one chunk still fails on the GPU, the run continues on the CPU. The HNSW index
+is built when the run completes.
 """
 
 from __future__ import annotations
@@ -136,8 +137,9 @@ def check_parity(
 def _pending(model_name: str, since: dt.date | None = None) -> tuple[str, list]:
     where = (
         " FROM chunks c JOIN judgments j ON j.path = c.path"
-        " WHERE (c.embedding IS NULL OR c.embed_model IS DISTINCT FROM %s"
-        " OR c.chunker_version IS DISTINCT FROM %s)"
+        " LEFT JOIN chunk_vectors v ON v.chunk_id = c.chunk_id"
+        " WHERE (v.chunk_id IS NULL OR v.embed_model IS DISTINCT FROM %s"
+        " OR v.chunker_version IS DISTINCT FROM %s)"
     )
     params: list = [model_name, CHUNKER_VERSION]
     if since is not None:
@@ -183,13 +185,18 @@ def _page(
 def _store(
     conn: psycopg.Connection, rows: list[tuple[str, str]], vectors: Sequence[Sequence[float]], model: str
 ) -> None:
-    with conn.transaction(), conn.cursor() as cur:
-        cur.executemany(
-            "UPDATE chunks SET embedding = %s::halfvec, embed_model = %s WHERE chunk_id = %s",
-            [
-                (_literal(vector), model, chunk_id)
-                for (chunk_id, _text), vector in zip(rows, vectors, strict=False)
-            ],
+    """One multi-row INSERT for the batch. A wrong-model or old-chunker row is replaced."""
+    values = ",".join(["(%s, %s::halfvec, %s, %s)"] * len(rows))
+    params: list[object] = []
+    for (chunk_id, _text), vector in zip(rows, vectors, strict=False):
+        params += [chunk_id, _literal(vector), model, CHUNKER_VERSION]
+    with conn.transaction():
+        conn.execute(
+            "INSERT INTO chunk_vectors (chunk_id, embedding, embed_model, chunker_version)"
+            f" VALUES {values}"
+            " ON CONFLICT (chunk_id) DO UPDATE SET embedding = EXCLUDED.embedding,"
+            " embed_model = EXCLUDED.embed_model, chunker_version = EXCLUDED.chunker_version",
+            params,
         )
 
 

@@ -25,14 +25,20 @@ def home(conn, tmp_path):
 def _insert_vectors(conn, count: int, *, start_day: int = 0) -> list[int]:
     conn.execute(
         "INSERT INTO chunks (chunk_id, path, opinion, ordinal, paragraph, section, char_start,"
-        " char_end, text, decision_date, section_keys, embedding, embed_model, chunker_version, snapshot_id)"
+        " char_end, text, decision_date, section_keys, chunker_version, snapshot_id)"
         " SELECT 'c' || i, %s, 1, i, i, 'body', 0, 1, 'paragraph ' || i,"
-        " date '2000-01-01' + %s + i, '{}',"
-        " (SELECT array_agg(((i * 31 + d) %% 17)::float4 / 17)::halfvec(1024)"
-        "  FROM generate_series(1, 1024) d),"
-        " 'fake', '1', (SELECT snapshot_id FROM snapshots LIMIT 1)"
+        " date '2000-01-01' + %s + i, '{}', '1', (SELECT snapshot_id FROM snapshots LIMIT 1)"
         " FROM generate_series(1, %s) i",
         [CITING, start_day, count],
+    )
+    conn.execute(
+        "INSERT INTO chunk_vectors (chunk_id, embedding, embed_model, chunker_version)"
+        " SELECT 'c' || i,"
+        " (SELECT array_agg(((i * 31 + d) %% 17)::float4 / 17)::halfvec(1024)"
+        "  FROM generate_series(1, 1024) d),"
+        " 'fake', '1'"
+        " FROM generate_series(1, %s) i",
+        [count],
     )
     return list(range(1, count + 1))
 
@@ -40,7 +46,7 @@ def _insert_vectors(conn, count: int, *, start_day: int = 0) -> list[int]:
 def test_hnsw_returns_fifty_under_a_strict_date_filter(conn, home):
     _insert_vectors(conn, 300)
     build_index(conn)
-    query = conn.execute("SELECT embedding::text FROM chunks WHERE ordinal = 1").fetchone()[0]
+    query = conn.execute("SELECT embedding::text FROM chunk_vectors WHERE chunk_id = 'c1'").fetchone()[0]
 
     hits = search(conn, query, dt.date(2000, 3, 1), limit=50)
 
@@ -52,10 +58,10 @@ def test_hnsw_returns_fifty_under_a_strict_date_filter(conn, home):
 def test_exact_mode_gives_the_true_nearest_chunks(conn, home):
     _insert_vectors(conn, 20)
     build_index(conn)
-    query = conn.execute("SELECT embedding::text FROM chunks WHERE ordinal = 1").fetchone()[0]
+    query = conn.execute("SELECT embedding::text FROM chunk_vectors WHERE chunk_id = 'c1'").fetchone()[0]
     vectors = {
         chunk_id: _parse(text)
-        for chunk_id, text in conn.execute("SELECT chunk_id, embedding::text FROM chunks")
+        for chunk_id, text in conn.execute("SELECT chunk_id, embedding::text FROM chunk_vectors")
     }
 
     hits = search(conn, query, dt.date(2010, 1, 1), limit=5, exact=True)
@@ -66,7 +72,7 @@ def test_exact_mode_gives_the_true_nearest_chunks(conn, home):
 
 def test_no_index_and_no_vectors_returns_nothing(conn, home):
     _insert_vectors(conn, 3)
-    conn.execute("UPDATE chunks SET embedding = NULL")
+    conn.execute("DELETE FROM chunk_vectors")
 
     assert search(conn, "[" + ",".join(["0"] * 1024) + "]", dt.date(2010, 1, 1)) == []
 

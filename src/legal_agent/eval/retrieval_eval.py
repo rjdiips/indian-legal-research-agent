@@ -245,8 +245,10 @@ def _gold_parties(conn: psycopg.Connection, paths: set[str]) -> dict[str, tuple[
 def _searchable(conn: psycopg.Connection, model_name: str) -> tuple[set[str], dt.date | None, dt.date | None]:
     """Judgments whose every chunk has a vector from `model_name` and the current chunker."""
     rows = conn.execute(
-        "SELECT path, min(decision_date), max(decision_date) FROM chunks GROUP BY path"
-        " HAVING bool_and(embedding IS NOT NULL AND embed_model = %s AND chunker_version = %s)",
+        "SELECT c.path, min(c.decision_date), max(c.decision_date) FROM chunks c"
+        " LEFT JOIN chunk_vectors v ON v.chunk_id = c.chunk_id"
+        " GROUP BY c.path"
+        " HAVING bool_and(v.chunk_id IS NOT NULL AND v.embed_model = %s AND v.chunker_version = %s)",
         [model_name, CHUNKER_VERSION],
     ).fetchall()
     dates = [date for _path, low, high in rows for date in (low, high) if date is not None]

@@ -95,7 +95,11 @@ def _chunks_for(
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date, 1.0"
         " FROM chunks WHERE path = %s AND decision_date IS NOT NULL AND decision_date < %s"
-        + (" AND embedding IS NOT NULL" if embedded_only else "")
+        + (
+            " AND EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = chunks.chunk_id)"
+            if embedded_only
+            else ""
+        )
         + " ORDER BY ordinal LIMIT %s",
         [path, as_of_date, limit],
     ).fetchall()
@@ -109,7 +113,11 @@ def _chunks_for_keys(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date, 0.5"
         " FROM chunks WHERE section_keys && %s::text[]"
         " AND decision_date IS NOT NULL AND decision_date < %s"
-        + (" AND embedding IS NOT NULL" if embedded_only else "")
+        + (
+            " AND EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = chunks.chunk_id)"
+            if embedded_only
+            else ""
+        )
         + " ORDER BY path, ordinal LIMIT %s",
         [keys, as_of_date, limit],
     ).fetchall()

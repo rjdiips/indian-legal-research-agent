@@ -63,7 +63,11 @@ def _chunks(conn, path: str, as_of_date: dt.date, embedded_only: bool = False) -
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date, 0.0"
         " FROM chunks WHERE path = %s AND decision_date IS NOT NULL AND decision_date < %s"
-        + (" AND embedding IS NOT NULL" if embedded_only else "")
+        + (
+            " AND EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = chunks.chunk_id)"
+            if embedded_only
+            else ""
+        )
         + " ORDER BY ordinal LIMIT 3",
         [path, as_of_date],
     ).fetchall()

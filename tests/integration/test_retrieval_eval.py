@@ -6,6 +6,7 @@ import math
 import pytest
 from test_cite import _corpus
 
+from indian_sc_judgments_mcp.search.chunk import CHUNKER_VERSION
 from indian_sc_judgments_mcp.search.index import build_chunks
 from legal_agent.db.migrate import MIGRATIONS_DIR, migrate
 from legal_agent.eval.retrieval_eval import retrieval_eval, write_retrieval_report
@@ -59,10 +60,11 @@ def home(conn, tmp_path):
     migrate(conn, MIGRATIONS_DIR)
     build_chunks(conn, data_home=home)
     conn.execute(
-        "UPDATE chunks SET embedding = (SELECT array_agg(((ordinal * 31 + d) %% 17)::float4 / 17)"
-        "::halfvec(1024) FROM generate_series(1, 1024) d),"
-        " embed_model = 'fake' WHERE path <> %s",
-        [OTHER],
+        "INSERT INTO chunk_vectors (chunk_id, embedding, embed_model, chunker_version)"
+        " SELECT c.chunk_id, (SELECT array_agg(((c.ordinal * 31 + d) %% 17)::float4 / 17)"
+        "::halfvec(1024) FROM generate_series(1, 1024) d), 'fake', %s"
+        " FROM chunks c WHERE c.path <> %s",
+        [CHUNKER_VERSION, OTHER],
     )
     cases = [
         ("case-1", EARLY, "zyzzyva", [EARLY, MIDDLE]),
@@ -91,7 +93,11 @@ def home(conn, tmp_path):
 
 
 def _run(conn, home, postgres_url, **kwargs):
-    vector = conn.execute("SELECT embedding::text FROM chunks WHERE path = %s LIMIT 1", [EARLY]).fetchone()[0]
+    vector = conn.execute(
+        "SELECT v.embedding::text FROM chunk_vectors v JOIN chunks c USING (chunk_id)"
+        " WHERE c.path = %s LIMIT 1",
+        [EARLY],
+    ).fetchone()[0]
     embed = FakeEmbed([float(x) for x in vector.strip("[]").split(",")])
     return retrieval_eval(
         conn,
@@ -182,9 +188,10 @@ def test_bm25_through_retrieval_eval_sees_only_embedded_judgments(conn, tmp_path
     build_chunks(conn, data_home=home)
     embedded = paths[:60]
     conn.execute(
-        "UPDATE chunks SET embedding = (SELECT array_agg(1.0 / sqrt(1024))::halfvec(1024)"
-        " FROM generate_series(1, 1024)), embed_model = 'fake' WHERE path = ANY(%s)",
-        [embedded],
+        "INSERT INTO chunk_vectors (chunk_id, embedding, embed_model, chunker_version)"
+        " SELECT chunk_id, (SELECT array_agg(1.0 / sqrt(1024))::halfvec(1024)"
+        " FROM generate_series(1, 1024)), 'fake', %s FROM chunks WHERE path = ANY(%s)",
+        [CHUNKER_VERSION, embedded],
     )
     snapshot = conn.execute("SELECT snapshot_id FROM snapshots LIMIT 1").fetchone()[0]
     conn.execute(

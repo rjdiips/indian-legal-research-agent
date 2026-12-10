@@ -84,7 +84,11 @@ def search(
     )
     if not terms:
         return []
-    vector_filter = " AND embedding IS NOT NULL" if embedded_only else ""
+    vector_filter = (
+        " AND EXISTS (SELECT 1 FROM chunk_vectors v WHERE v.chunk_id = chunks.chunk_id)"
+        if embedded_only
+        else ""
+    )
     rows = conn.execute(
         "SELECT chunk_id, path, opinion, paragraph, section, text, decision_date,"
         " pdb.score(chunk_id) AS score"

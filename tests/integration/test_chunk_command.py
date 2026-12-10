@@ -40,9 +40,10 @@ def home(conn, tmp_path):
 
 def _chunks(conn, path=CITING):
     return conn.execute(
-        "SELECT ordinal, opinion, paragraph, section, char_start, char_end, text, decision_date,"
-        " section_keys, embedding, chunker_version, snapshot_id FROM chunks WHERE path = %s"
-        " ORDER BY ordinal",
+        "SELECT c.ordinal, c.opinion, c.paragraph, c.section, c.char_start, c.char_end, c.text,"
+        " c.decision_date, c.section_keys, v.embedding, c.chunker_version, c.snapshot_id"
+        " FROM chunks c LEFT JOIN chunk_vectors v ON v.chunk_id = c.chunk_id"
+        " WHERE c.path = %s ORDER BY c.ordinal",
         [path],
     ).fetchall()
 
@@ -67,9 +68,7 @@ def test_offsets_give_back_the_chunk_text(conn, home):
     cleaned = clean_text_path(home, CITING).read_text(encoding="utf-8")
     assert all(
         cleaned[s:e] == t
-        for s, e, t in conn.execute(
-            "SELECT char_start, char_end, text FROM chunks WHERE path = %s", [CITING]
-        )
+        for s, e, t in conn.execute("SELECT char_start, char_end, text FROM chunks WHERE path = %s", [CITING])
     )
 
 
@@ -77,8 +76,7 @@ def test_bm25_finds_a_chunk_by_a_rare_word_under_the_date_filter(conn, home):
     build_chunks(conn, data_home=home)
 
     rows = conn.execute(
-        "SELECT path FROM chunks WHERE text ||| 'zyzzyva' AND decision_date < '2005-01-01'"
-        " ORDER BY path"
+        "SELECT path FROM chunks WHERE text ||| 'zyzzyva' AND decision_date < '2005-01-01' ORDER BY path"
     ).fetchall()
 
     assert rows == [(CITING,)]
@@ -91,14 +89,15 @@ def test_a_rerun_keeps_a_vector_whose_text_and_version_did_not_change(conn, home
     ).fetchone()
     vector = "[" + ",".join(["0.5"] * 1024) + "]"
     conn.execute(
-        "UPDATE chunks SET embedding = %s::halfvec, embed_model = 'fake' WHERE chunk_id = %s",
-        [vector, chunk_id],
+        "INSERT INTO chunk_vectors (chunk_id, embedding, embed_model, chunker_version)"
+        " VALUES (%s, %s::halfvec, 'fake', %s)",
+        [chunk_id, vector, CHUNKER_VERSION],
     )
 
     build_chunks(conn, data_home=home)
 
     (embedding, model) = conn.execute(
-        "SELECT embedding, embed_model FROM chunks WHERE chunk_id = %s", [chunk_id]
+        "SELECT embedding, embed_model FROM chunk_vectors WHERE chunk_id = %s", [chunk_id]
     ).fetchone()
     assert embedding is not None and model == "fake"
 

@@ -3,7 +3,8 @@
 The pure chunker is `search.chunk`; this module reads the cleaned text and paragraph offsets of each
 Judgment, stores the chunks in Postgres, and rebuilds them in one transaction. A rerun keeps the
 vector of every chunk whose text and chunker version did not change. It also keeps vectors across a
-Snapshot change, because `chunk_id` depends on the chunk's place and text, not on the Snapshot.
+Snapshot change, because `chunk_id` depends on the chunk's place and text, not on the Snapshot. The
+vectors live in `chunk_vectors`; a changed or deleted chunk loses its vector there.
 """
 
 from __future__ import annotations
@@ -46,9 +47,7 @@ _COLUMNS = (
 )
 
 
-def build_chunks(
-    conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | None = None
-) -> ChunkReport:
+def build_chunks(conn: psycopg.Connection, *, data_home: Path, snapshot_id: str | None = None) -> ChunkReport:
     """Replace the chunks of the latest Snapshot (or `snapshot_id`) with chunks from the cleaned text."""
     snapshot_id = snapshot_id or _latest_snapshot(conn)
     report = ChunkReport(snapshot_id)
@@ -61,9 +60,7 @@ def build_chunks(
             " text text, decision_date date, section_keys text, chunker_version text, snapshot_id text)"
             " ON COMMIT DROP"
         )
-        with conn.cursor() as cur, cur.copy(
-            f"COPY new_chunks ({', '.join(_COLUMNS)}) FROM STDIN"
-        ) as copy:
+        with conn.cursor() as cur, cur.copy(f"COPY new_chunks ({', '.join(_COLUMNS)}) FROM STDIN") as copy:
             for path, decision_date, spans in paragraph_rows:
                 try:
                     text = clean_text_path(data_home, path).read_text(encoding="utf-8")
@@ -78,8 +75,8 @@ def build_chunks(
 
         # A vector stays only while the text and the chunker version stay the same.
         conn.execute(
-            "UPDATE chunks c SET embedding = NULL, embed_model = NULL FROM new_chunks n"
-            " WHERE c.chunk_id = n.chunk_id"
+            "DELETE FROM chunk_vectors v USING chunks c, new_chunks n"
+            " WHERE v.chunk_id = c.chunk_id AND c.chunk_id = n.chunk_id"
             " AND (c.text IS DISTINCT FROM n.text OR c.chunker_version IS DISTINCT FROM n.chunker_version)"
         )
         conn.execute(
@@ -95,11 +92,7 @@ def build_chunks(
             " ELSE string_to_array(n.section_keys, ',') END,"
             " n.chunker_version, n.snapshot_id FROM new_chunks n"
             " ON CONFLICT (chunk_id) DO UPDATE SET "
-            + ", ".join(
-                f"{c} = EXCLUDED.{c}"
-                for c in _COLUMNS
-                if c not in ("chunk_id", "text")
-            )
+            + ", ".join(f"{c} = EXCLUDED.{c}" for c in _COLUMNS if c not in ("chunk_id", "text"))
         )
         terms.rebuild(conn)
     return report
