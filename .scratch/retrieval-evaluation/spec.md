@@ -242,7 +242,7 @@ The work has seven parts. Each is a command, and each writes a report where one 
 - Turning queries into natural questions with an LLM.
 - A second reranker (PRD §15, optional).
 - `bge-m3` sparse (learned keyword) output.
-- The re-OCR of the whole corpus or a slice. This spec gives only the data for that decision (story 54); the pipeline step is a later ticket if the owner chooses it.
+- The re-OCR of the whole corpus or a slice. Ticket 18's result (story 54) was +0.018 BM25 recall@50 with overlapping intervals, at 19.4 days of CPU; the owner decided on 2026-12-10 to keep the existing text.
 - The statutes server and statute text.
 - High Court and foreign Citations as Gold. Only Supreme Court Judgments are in the corpus.
 

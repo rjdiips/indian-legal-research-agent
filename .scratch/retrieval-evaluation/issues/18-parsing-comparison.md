@@ -4,7 +4,7 @@
 
 **Blocked by:** 15, 17
 
-**Status:** ready-for-human (the owner decides on a re-OCR slice)
+**Status:** resolved (owner decision 2026-12-10: keep the existing text, no re-OCR)
 
 Ticket 16 can run at the same time: it embeds only the 2015-on text, which is mostly digital. Ticket 19 waits for this ticket, because a re-OCR would change the older text and its vectors.
 
@@ -96,3 +96,13 @@ Recommendation in the report: fresh OCR is **+0.0184** recall@50 overall, the un
 Shared disk (AGENTS.md, 2026-12-10): before each restarted job I checked `/proc/pressure/io`; the first text-layer/OCR jobs had already started before the rule. I waited when `avg10` was over 20, asked the owner before the final report run, ran the long parses overnight, kept logs at INFO/WARN, and removed the temporary probe files. No container was started by this ticket.
 
 Tests: `426 passed` (unit and package), `140 passed` (`pytest -m integration`). Code: `eval/parsing_eval.py`, `parsing/docling_reparse.py`, `cli.py`; text-quality word list from `/usr/share/dict/american-english` plus the 20,000 most frequent `born_digital` chunk tokens, built by `scripts/build_parsing_wordlist.py`. Report committed: `reports/parsing-0aafe374b5f2.md`.
+
+### Owner decision (2026-12-10)
+
+**Keep the existing text. No re-OCR, of the whole corpus or of a slice.**
+
+- Fresh OCR (Tesseract) gives +0.0184 BM25 recall@50, but the intervals overlap almost fully (0.7013–0.7608 against 0.7185–0.7768), and the two recall values are not on the same cases (774 against 694 Masked cases).
+- The cleaner text is real (unknown-token share 0.0307 → 0.0221, about 3 more Citations per Judgment), but the gain does not justify 19.4 days of CPU for every scan.
+- The vision-model parse did not run. A GPU OCR test is not planned; it can be reopened later if a new need appears.
+
+Ticket 19 no longer waits for this ticket: `embed` runs on the existing text of every decade.

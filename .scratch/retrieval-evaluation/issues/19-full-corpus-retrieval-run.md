@@ -1,8 +1,8 @@
 # 19: Final retrieval comparison, on the full corpus
 
-**What to build:** Nothing new. When `embed` has finished for the whole corpus, run `retrieval-eval` again and commit the report. See the [spec](../spec.md), stories 43–45. Ticket 18 decides first whether the older text is re-OCR'd; if the owner chooses a re-OCR, its pipeline ticket, then `chunk`, `mask` and `embed` on the new text, come before this run.
+**What to build:** Nothing new. When `embed` has finished for the whole corpus, run `retrieval-eval` again and commit the report. See the [spec](../spec.md), stories 43–45. Ticket 18 is decided (2026-12-10): the existing text is kept, with no re-OCR, so this run uses the current chunks.
 
-**Blocked by:** 16, 18
+**Blocked by:** 16
 
 **Status:** ready-for-agent
 
