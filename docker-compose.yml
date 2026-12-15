@@ -4,6 +4,7 @@
 services:
   postgres:
     image: paradedb/paradedb:0.27.1-pg17
+    restart: "no"  # 9 Dec: auto-start disabled on request
     environment:
       POSTGRES_USER: legal
       POSTGRES_PASSWORD: legal

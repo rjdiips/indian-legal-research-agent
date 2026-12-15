@@ -118,7 +118,7 @@ Needs Docker: Postgres 17 with pgvector is the app's only database and runs in a
 
 ```bash
 cp .env.example .env
-uv sync                 # add --extra full for bge-m3, the reranker and Docling (pulls torch)
+uv sync                 # add --extra models for bge-m3, the reranker and Docling (pulls torch)
 make db-up              # Postgres 17 + pgvector on :5440
 ```
 

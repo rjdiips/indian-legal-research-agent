@@ -14,24 +14,17 @@ Default five labels: needs-triage, needs-info, ready-for-agent, ready-for-human,
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
-### Coding style
-
-Always use the ponytail skill (full level) for coding tasks.
-
-## Writing style
-
-Applies to all text you write: replies, docs, tickets, commit messages, PR descriptions and code comments. Replies matter most. I must follow how each thing works while we solve a problem.
-
-- Use ASD-STE100 Simplified Technical English.
-- Write one fact or one instruction per sentence.
-- Use active voice. Use commands for instructions ("Run the tests").
-- Use common words. Explain each technical term in plain words the first time you use it.
-- Use one word for one idea. Do not switch between synonyms.
-- Give the answer first. Then give only the reasons I need to follow it.
-- Cut filler, hedging and repetition.
-- Explain hard topics fully. Being clear matters more than being short.
-- Do not change code names, paths, commands or error text. These rules do not apply to them.
-
 ## Commits
 
 Author every commit in this repo as `rjdiips <rjdiips@gmail.com>` (set in the repo's local git config). Each commit message names only that author. Leave out any AI attribution: no `Co-Authored-By` trailer, no "Generated with" line, in commits and PR descriptions alike.
+
+## Shared server disk
+
+The server's `/` disk is a slow spinning disk that everyone shares. Keep disk I/O low:
+
+- Check `cat /proc/pressure/io` before heavy work. If `avg10` is above ~20, wait or scale the job down.
+- Log at INFO or WARN. Never leave DEBUG logging or full dumps running.
+- Retries back off (exponential). No tight retry loops.
+- Run indexers, re-embeds and batch jobs hourly or off-hours, never every few minutes.
+- Stop containers that crash-loop or that you no longer use.
+- Before a big job (image build, model download, re-index, full-corpus run), stop and ask the user, who posts it to the team first.
